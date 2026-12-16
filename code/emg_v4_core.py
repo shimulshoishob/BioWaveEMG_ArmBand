@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import struct
 import time
 from collections import Counter, deque
@@ -20,6 +21,23 @@ PREPROCESSING_VERSION = "v2"
 LEGACY_PREPROCESSING_VERSION = "legacy-baseline-v1"
 FEATURE_EXTRACTOR_VERSION = "rf_features.v1"
 LOG = logging.getLogger("biowave.v4")
+
+# Optional Rust backend (rust_core/biowave_core, built with maturin). Results are
+# bit-identical to the Python code below (see tests/test_rust_parity_dsp.py); the Python
+# code stays as the fallback and the reference. Set BIOWAVE_DISABLE_RUST=1 to force Python.
+_native = None
+if os.environ.get("BIOWAVE_DISABLE_RUST", "").strip().lower() not in ("1", "true", "yes"):
+    try:
+        import biowave_core as _native_module
+        if hasattr(_native_module, "Preprocessor") and hasattr(_native_module, "compute_calibration"):
+            _native = _native_module
+    except ImportError:
+        _native = None
+DSP_BACKEND = "rust" if _native is not None else "python"
+# Rust receive threads (UDP / USB) for main.py. USB is opt-in (BIOWAVE_RUST_USB=1) until it has
+# been run against the armband hardware; UDP is on whenever the extension is installed.
+NATIVE_INGEST = _native if (_native is not None and hasattr(_native, "Ingest")) else None
+NATIVE_USB_INGEST = NATIVE_INGEST if os.environ.get("BIOWAVE_RUST_USB", "").strip().lower() in ("1", "true", "yes") else None
 
 
 @dataclass
@@ -108,6 +126,16 @@ def compute_calibration(rest: np.ndarray, flex: np.ndarray, *, min_samples: int 
         return CalibrationProfile(zeros, zeros, zeros, zeros, zeros, np.ones(channels),
                                   ["INSUFFICIENT"] * channels, False,
                                   ["Insufficient REST or FLEX samples"])
+    if _native is not None:
+        try:
+            r = _native.compute_calibration(np.ascontiguousarray(rest), np.ascontiguousarray(flex),
+                                            dead_std=float(dead_std), rest_noise_limit=float(rest_noise_limit),
+                                            min_activation_ratio=float(min_activation_ratio),
+                                            saturation_limit=None if saturation_limit is None else float(saturation_limit))
+            return CalibrationProfile(r["rest_baseline"], r["rest_std"], r["rest_rms"], r["flex_rms"], r["flex_peak"],
+                                      r["activation_scale"], list(r["quality"]), bool(r["valid"]), list(r["reasons"]))
+        except Exception:  # never let the optional backend break calibration
+            LOG.exception("Rust calibration failed; using the Python implementation")
     baseline = np.median(rest, axis=0)
     rest_centered = rest - baseline
     flex_centered = flex - baseline
@@ -171,11 +199,46 @@ class RealTimePreprocessor:
         b0, b1, b2, a0, a1, a2 = 1, -2 * math.cos(w0), 1, 1 + alpha, -2 * math.cos(w0), 1 - alpha
         self._b0, self._b1, self._b2 = b0 / a0, b1 / a0, b2 / a0
         self._a1, self._a2 = a1 / a0, a2 / a0
+        self._native = None
+        if _native is not None:
+            try:
+                self._native = _native.Preprocessor(self.channels, sample_rate=config.sample_rate,
+                                                    highpass_hz=config.highpass_hz, lowpass_hz=config.lowpass_hz,
+                                                    notch_hz=config.notch_hz, notch_q=config.notch_q)
+            except Exception:
+                LOG.exception("Rust preprocessor unavailable; using the Python implementation")
+                self._native = None
+
+    @property
+    def backend(self) -> str:
+        return "rust" if self._native is not None else "python"
 
     def process(self, samples: np.ndarray) -> np.ndarray:
         x = np.asarray(samples, dtype=np.float32)
         if x.ndim != 2 or x.shape[1] != self.channels or not np.isfinite(x).all():
             raise ValueError("invalid sample batch for preprocessing")
+        if self._native is not None:
+            # Baseline/scale are read on every call, as in the Python loop below, so a
+            # profile changed after construction is still honoured.
+            baseline = np.ascontiguousarray(self.profile.rest_baseline, dtype=np.float32)
+            scale = np.ascontiguousarray(self.profile.activation_scale, dtype=np.float32)
+            if (np.asarray(self.profile.rest_baseline).dtype == np.float32
+                    and np.asarray(self.profile.activation_scale).dtype == np.float32
+                    and baseline.shape == scale.shape == (self.channels,)):
+                return self._native.process(np.ascontiguousarray(x), baseline, scale,
+                                            self.config.normalization != "none")
+            # Non-float32 profile (e.g. the placeholder from an insufficient capture): the
+            # Python path below divides in float64, so keep exact behaviour by using it.
+            self._sync_state_from_native()
+        return self._process_python(x)
+
+    def _sync_state_from_native(self) -> None:
+        st = self._native.get_state()
+        self._hp_x, self._hp_y, self._lp_y = st["hp_x"], st["hp_y"], st["lp_y"]
+        self._z1, self._z2 = st["z1"], st["z2"]
+        self._native = None  # stay on one implementation so the filter state never diverges
+
+    def _process_python(self, x: np.ndarray) -> np.ndarray:
         out = np.empty_like(x)
         baseline = self.profile.rest_baseline
         scale = self.profile.activation_scale

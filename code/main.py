@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import threading
+import logging
 import time
 import traceback
 from collections import deque
@@ -102,6 +103,7 @@ from session_recording import (ContinuousRecorder, EventLog, LABEL_CODES, LABEL_
                                PSEUDO_LABELS, SIGNAL_COLUMNS, finalize_session)
 from emg_v4_core import (StreamAssembler, UsbFrameDecoder, WirelessStats, parse_bwim_packet,
                          segments_to_payload)
+import emg_v4_core as _emg_core   # NATIVE_INGEST / NATIVE_USB_INGEST: optional Rust receive threads
 
 try:
     import pywt  # Optional for wavelet-energy features
@@ -544,6 +546,34 @@ class PacketTracer:
         with self._lock:
             self.stats.invalid_packets += 1
 
+    def observe_native(self, stats, previous):
+        """Apply what a Rust receive thread counted since ``previous`` (its last stats dict).
+
+        Uses differences, so the counters behave like observe_packet() calls: a reset() in the
+        middle of a stream starts from zero again, exactly as on the Python path.
+        """
+        prev = previous or {}
+        new_packets = int(stats["packets_received"]) - int(prev.get("packets_received", 0))
+        intervals = list(stats.get("arrival_intervals", ()))
+        prev_intervals = max(0, int(prev.get("packets_received", 0)) - 1)
+        new_intervals = max(0, int(stats["packets_received"]) - 1 - prev_intervals)
+        fresh = intervals[-new_intervals:] if new_intervals else []
+        with self._lock:
+            self.stats.packets_received += new_packets
+            self.stats.invalid_packets += int(stats.get("invalid_packets", 0)) - int(prev.get("invalid_packets", 0))
+            self.stats.arrival_intervals.extend(fresh)
+            if stats.get("last_arrival") is not None:
+                self.stats.last_arrival = float(stats["last_arrival"])
+            self.samples += int(stats["samples"]) - int(prev.get("samples", 0))
+            self.bytes += int(stats["bytes"]) - int(prev.get("bytes", 0))
+            # After a reset() the first new interval reaches back to before the reset; the
+            # Python path skips that one too (its last_arrival is cleared by reset()).
+            gap_intervals = fresh[1:] if (previous and not self.last_arrival) else fresh
+            if gap_intervals:
+                self.max_gap_s = max(self.max_gap_s, max(gap_intervals))
+            if stats.get("last_arrival") is not None and new_packets:
+                self.last_arrival = float(stats["last_arrival"])
+
     def observe_serial(self, n_valid, n_bad, n_bytes, arrival):
         with self._lock:
             self.stats.packets_received += int(n_valid)
@@ -683,6 +713,53 @@ class SerialWorker(QThread):
 
     # -- binary (BWIM v2 over COBS) ------------------------------------------------------
     def _run_binary(self):
+        native = _emg_core.NATIVE_USB_INGEST
+        # pyserial URL handlers (socket://, loop://, rfc2217://) stay on the Python path.
+        if native is not None and "://" not in str(self.port_name) and self._run_binary_native(native):
+            return
+        self._run_binary_python()
+
+    def _run_binary_native(self, native):
+        """Rust receive thread (opt-in, BIOWAVE_RUST_USB=1). Returns False to use Python instead."""
+        try:
+            ing = native.Ingest.usb(self.port_name, int(self.baud_rate), time.monotonic(),
+                                    keepalive=USB_KEEPALIVE_INTERVAL_S, emit_interval=STREAM_EMIT_INTERVAL_S)
+        except Exception:
+            logging.getLogger("biowave.main").exception("Rust USB receiver unavailable; using Python")
+            return False
+        previous = None
+        try:
+            while self._running:
+                items = ing.poll(0.05)
+                failed = False
+                for item in items:
+                    if isinstance(item, dict):
+                        self.batch_received.emit(item)
+                    elif item[0] == "error":
+                        failed = True
+                        if self._running:
+                            self.error_occurred.emit(str(item[1]))
+                stats = ing.stats()
+                if stats.get("info_line") and not self.device_info:
+                    self.device_info = parse_info_line(stats["info_line"])
+                if self.tracer is not None:
+                    self.tracer.observe_native(stats, previous)
+                    self.tracer.sync_assembler(stats["assembler"])
+                previous = stats
+                if failed:
+                    break
+        finally:
+            ing.stop()   # flushes the reorder buffer and sends USBSTOP
+            for item in ing.poll(0):
+                if isinstance(item, dict):
+                    self.batch_received.emit(item)
+            if self.tracer is not None:
+                stats = ing.stats()
+                self.tracer.observe_native(stats, previous)
+                self.tracer.sync_assembler(stats["assembler"])
+        return True
+
+    def _run_binary_python(self):
         decoder = UsbFrameDecoder()
         asm = self._assembler = StreamAssembler()
         pending, last_flush = [], time.monotonic()
@@ -1201,6 +1278,7 @@ class WirelessStreamWorker(QThread):
         self.tracer = tracer if tracer is not None else PacketTracer()
         self.stats = self.tracer.stats
         self.assembler = StreamAssembler()
+        self._ingest = None
 
     @staticmethod
     def _frames_to_batch(frames):
@@ -1240,6 +1318,61 @@ class WirelessStreamWorker(QThread):
         self.tracer.sync_assembler(self.assembler.stats())
 
     def run(self):
+        native = _emg_core.NATIVE_INGEST
+        if native is not None and self._run_native(native):
+            return
+        self._run_python()
+
+    def _run_native(self, native):
+        """Receive on a Rust OS thread (same sequencing, gap rows and payloads as below).
+
+        Returns False when the Rust receiver cannot start, so the Python loop runs instead.
+        Non-BWIM datagrams come back raw and go through the Python legacy handling.
+        """
+        try:
+            ing = native.Ingest.udp(self.port, time.monotonic(), recv_buffer=UDP_RECV_BUFFER_BYTES,
+                                    emit_interval=STREAM_EMIT_INTERVAL_S)
+        except Exception:
+            logging.getLogger("biowave.main").exception("Rust UDP receiver unavailable; using Python")
+            return False
+        self._ingest = ing
+        previous = None
+
+        def handle(items):
+            for item in items:
+                if isinstance(item, dict):
+                    self.batch_received.emit(item)
+                elif item[0] == "raw":
+                    _segments, legacy = self._handle_datagram(item[1], item[2])
+                    if legacy is not None:
+                        self.batch_received.emit(legacy)
+                elif item[0] == "error":
+                    # The Python loop also stops silently on a socket error.
+                    logging.getLogger("biowave.main").warning("%s", item[1])
+
+        def sync():
+            nonlocal previous
+            stats = ing.stats()
+            self.tracer.observe_native(stats, previous)
+            self.tracer.sync_assembler(stats["assembler"])
+            previous = stats
+
+        try:
+            while self._running and ing.running:
+                handle(ing.poll(0.05))
+                sync()
+            ing.stop()
+            handle(ing.poll(0))
+            sync()
+        except Exception as exc:
+            if self._running:
+                self.error_occurred.emit(f"Wireless stream error: {exc}")
+        finally:
+            ing.stop()
+            self._ingest = None
+        return True
+
+    def _run_python(self):
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:

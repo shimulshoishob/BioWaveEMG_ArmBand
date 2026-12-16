@@ -13,3 +13,6 @@ code/device_secret.json
 code/participant_map.json
 ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2/secrets.h
 **/secrets.h
+
+# Rust build output (maturin installs the extension into the venv, not the repo)
+rust_core/target/

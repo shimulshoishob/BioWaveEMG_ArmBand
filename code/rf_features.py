@@ -1,6 +1,20 @@
+import os
 from functools import lru_cache
 
 import numpy as np
+
+# Optional Rust backend (rust_core/biowave_core). Same features as the legacy Python
+# reference below (tests/test_rust_parity_features.py): integer features and frequency
+# picks identical, everything else within 1e-5 relative. BIOWAVE_DISABLE_RUST=1 forces Python.
+_native = None
+if os.environ.get("BIOWAVE_DISABLE_RUST", "").strip().lower() not in ("1", "true", "yes"):
+    try:
+        import biowave_core as _native_module
+        if hasattr(_native_module, "extract_231_features"):
+            _native = _native_module
+    except ImportError:
+        _native = None
+FEATURE_BACKEND = "rust" if _native is not None else "python"
 
 FEATURE_EXTRACTOR_VERSION = "rf_features.v1"
 FEATURE_SCHEMA_VERSION = "emg-rf-15+rms-ratio+corr.v1"
@@ -200,9 +214,26 @@ def extract_window_features_legacy(window, sample_rate=500):
     return np.asarray(feats, dtype=np.float32)
 
 
-# Public legacy-compatible entry point. Existing training scripts and joblib
-# metadata refer to this exact import path.
-extract_window_features = extract_window_features_legacy
+def extract_window_features_native(window, sample_rate=500):
+    """Rust implementation of :func:`extract_window_features_legacy`.
+
+    Falls back to the Python reference whenever the Rust result could differ from it:
+    extension not installed, non-finite samples (NaN gap rows), or a column-major layout
+    (NumPy sums those columns in a different order, which can move a ZC/SSC/WAMP count).
+    """
+    arr = _ensure_window_shape(window)
+    if (_native is None or arr.strides[1] > arr.strides[0] and arr.shape[1] > 1
+            or not np.isfinite(arr).all()):
+        return extract_window_features_legacy(arr, sample_rate=sample_rate)
+    try:
+        return _native.extract_231_features(np.ascontiguousarray(arr), float(sample_rate))
+    except Exception:  # never let the optional backend break inference or training
+        return extract_window_features_legacy(arr, sample_rate=sample_rate)
+
+
+# Public entry point. Existing training scripts and joblib metadata refer to this exact
+# import path. It uses the Rust backend when installed and the Python reference otherwise.
+extract_window_features = extract_window_features_native
 
 
 @lru_cache(maxsize=32)
