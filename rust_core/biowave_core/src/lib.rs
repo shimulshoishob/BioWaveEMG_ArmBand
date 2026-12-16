@@ -2,19 +2,20 @@
 //!
 //! * [`features_231`]: the canonical RF feature extractor (15 per channel + RMS ratios + correlations).
 //! * [`dsp`]: causal band-pass + notch preprocessor and REST/FLEX calibration.
-//! * [`bwim`], [`stream`], [`ingest`]: BWIM protocol, gap engine and receive threads.
+//! * [`bwim_protocol`]: BWIM v1/v2 packet parser, USB framing (COBS + CRC) and HMAC command signing.
+//! * [`ring_buffer`]: receive threads, lock-free hand-off ring and the Valid=0 gap engine.
+//! * [`model`], [`gating`]: exported models and the mouse controller's decision logic.
 //!
 //! With the `python` feature (enabled by maturin) this crate is also the `biowave_core`
 //! Python extension module. Every function here has a pure-Python reference in `code/`
 //! and a parity test in `code/tests/`.
 
-pub mod bwim;
+pub mod bwim_protocol;
 pub mod dsp;
 pub mod features_231;
 pub mod gating;
 pub mod model;
-pub mod ingest;
-pub mod stream;
+pub mod ring_buffer;
 
 #[cfg(feature = "python")]
 mod python {
@@ -189,9 +190,9 @@ mod python {
     // ------------------------------------------------------------------------------------
     // Phase 3: BWIM protocol, gap engine and receive threads
     // ------------------------------------------------------------------------------------
-    use crate::bwim;
-    use crate::ingest;
-    use crate::stream;
+    use crate::bwim_protocol as bwim;
+    use crate::ring_buffer::gap_engine as stream;
+    use crate::ring_buffer::ingest;
     use pyo3::types::{PyBytes, PyList, PyTuple};
     use std::time::Duration;
 

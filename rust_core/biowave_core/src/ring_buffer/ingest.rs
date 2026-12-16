@@ -10,8 +10,8 @@
 //! Host time: all arrival times are expressed on the caller's clock. The caller passes its
 //! `time.monotonic()` at start-up; the thread adds the elapsed `Instant` time to it.
 
-use crate::bwim::{Packet, UsbFrameDecoder, parse_packet};
-use crate::stream::{AssemblerStats, Payload, Segment, StreamAssembler, segments_to_payload};
+use crate::bwim_protocol::{Packet, UsbFrameDecoder, parse_packet};
+use crate::ring_buffer::gap_engine::{AssemblerStats, Payload, Segment, StreamAssembler, segments_to_payload};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
@@ -462,7 +462,7 @@ fn run_usb(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bwim::tests::make_v2_packet;
+    use crate::bwim_protocol::tests::make_v2_packet;
 
     #[test]
     fn udp_end_to_end_with_loss() {

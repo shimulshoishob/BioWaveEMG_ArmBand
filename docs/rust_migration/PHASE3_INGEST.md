@@ -7,9 +7,9 @@ receiver is built and tested but **opt-in** (`BIOWAVE_RUST_USB=1`) until it has 
 
 | File | What it is |
 |---|---|
-| `rust_core/biowave_core/src/bwim.rs` | BWIM v1/v2 parser, CRC-16/CCITT-FALSE, COBS, USB frame decoder, HMAC-SHA256 `sign_message` |
-| `rust_core/biowave_core/src/stream.rs` | `PacketSequencer`, `StreamAssembler`, v1 timestamp unwrap, `segments_to_payload` (gap rows) |
-| `rust_core/biowave_core/src/ingest.rs` | Receive threads (UDP, USB serial), lock-free SPSC hand-off (`rtrb`), transport stats |
+| `rust_core/biowave_core/src/bwim_protocol.rs` | BWIM v1/v2 parser, CRC-16/CCITT-FALSE, COBS, USB frame decoder, HMAC-SHA256 `sign_message` |
+| `rust_core/biowave_core/src/ring_buffer/gap_engine.rs` | `PacketSequencer`, `StreamAssembler`, v1 timestamp unwrap, `segments_to_payload` (gap rows) |
+| `rust_core/biowave_core/src/ring_buffer/ingest.rs` | Receive threads (UDP, USB serial), lock-free SPSC hand-off (`rtrb`), transport stats |
 | `rust_core/biowave_core/src/lib.rs` | Python API: `parse_bwim_packet`, `crc16_ccitt`, `cobs_encode/decode`, `encode_usb_frame`, `sign_message`, `UsbFrameDecoder`, `StreamAssembler`, `Ingest.udp(...)`, `Ingest.usb(...)` |
 | `code/emg_v4_core.py` | Adds `NATIVE_INGEST` and `NATIVE_USB_INGEST` switches (no other change) |
 | `code/main.py` | `WirelessStreamWorker` and `SerialWorker` binary mode try Rust first and fall back to their original loops (kept as `_run_python` / `_run_binary_python`); `PacketTracer.observe_native` |

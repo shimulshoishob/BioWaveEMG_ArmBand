@@ -1,0 +1,131 @@
+{
+  "created_at_text": "2026-12-16 23:37:04",
+  "accuracy": 0.45132743362831856,
+  "balanced_accuracy": 0.6100745455338071,
+  "macro_f1": 0.47711686822905863,
+  "train_windows": 900,
+  "test_windows": 226,
+  "train_seconds": 0.11211608402663842,
+  "latency_ms": 0.2773111336864531,
+  "num_features": 70,
+  "model": "logistic_regression",
+  "model_name": "Logistic Regression",
+  "model_params": {
+    "c": 1.0
+  },
+  "classes": [
+    "fist_close",
+    "left",
+    "rest",
+    "right",
+    "up"
+  ],
+  "class_window_counts": {
+    "fist_close": 140,
+    "left": 141,
+    "rest": 563,
+    "right": 141,
+    "up": 141
+  },
+  "segment_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 24
+  },
+  "channel_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 4
+  },
+  "input_channels": 4,
+  "skipped_channel_segments": 0,
+  "confusion_matrix": [
+    [
+      21,
+      0,
+      2,
+      2,
+      3
+    ],
+    [
+      0,
+      18,
+      3,
+      6,
+      1
+    ],
+    [
+      18,
+      21,
+      21,
+      22,
+      31
+    ],
+    [
+      4,
+      3,
+      2,
+      19,
+      0
+    ],
+    [
+      3,
+      2,
+      1,
+      0,
+      23
+    ]
+  ],
+  "classification_report_text": "              precision     recall   f1-score    support\n\n  fist_close     0.4565     0.7500     0.5676         28\n        left     0.4091     0.6429     0.5000         28\n        rest     0.7241     0.1858     0.2958        113\n       right     0.3878     0.6786     0.4935         28\n          up     0.3966     0.7931     0.5287         29\n\n    accuracy                           0.4513        226\n   macro avg     0.4748     0.6101     0.4771        226\nweighted avg     0.5682     0.4513     0.4091        226",
+  "classification_report_dict": {
+    "fist_close": {
+      "precision": 0.45652173913043476,
+      "recall": 0.75,
+      "f1-score": 0.5675675675675675,
+      "support": 28.0
+    },
+    "left": {
+      "precision": 0.4090909090909091,
+      "recall": 0.6428571428571429,
+      "f1-score": 0.5,
+      "support": 28.0
+    },
+    "rest": {
+      "precision": 0.7241379310344828,
+      "recall": 0.18584070796460178,
+      "f1-score": 0.29577464788732394,
+      "support": 113.0
+    },
+    "right": {
+      "precision": 0.3877551020408163,
+      "recall": 0.6785714285714286,
+      "f1-score": 0.4935064935064935,
+      "support": 28.0
+    },
+    "up": {
+      "precision": 0.39655172413793105,
+      "recall": 0.7931034482758621,
+      "f1-score": 0.5287356321839081,
+      "support": 29.0
+    },
+    "accuracy": 0.45132743362831856,
+    "macro avg": {
+      "precision": 0.4748114810869148,
+      "recall": 0.6100745455338071,
+      "f1-score": 0.47711686822905863,
+      "support": 226.0
+    },
+    "weighted avg": {
+      "precision": 0.5682384213019338,
+      "recall": 0.45132743362831856,
+      "f1-score": 0.4091413374100648,
+      "support": 226.0
+    }
+  },
+  "history": [],
+  "model_file": "logistic_regression_model.joblib",
+  "run_dir": "trained_model/logistic_regression/run_20261216_233709",
+  "model_path": "trained_model/logistic_regression/run_20261216_233709/logistic_regression_model.joblib",
+  "rust_export": {
+    "bwmodel": "logistic_regression_model.bwmodel.json",
+    "onnx": "logistic_regression_model.onnx",
+    "native_model": false,
+    "onnx_reason": "skl2onnx"
+  }
+}

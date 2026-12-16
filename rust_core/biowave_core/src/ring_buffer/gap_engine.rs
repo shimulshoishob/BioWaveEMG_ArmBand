@@ -6,7 +6,7 @@
 //! timestamps and IMU IDs of -1, `host_received_s = NaN`); late and duplicate packets are
 //! counted and never inserted; nothing is ever invented.
 
-use crate::bwim::{DeviceCounters, FRAME_FLAG_LATE, Packet, TOTAL_CHANNELS};
+use crate::bwim_protocol::{DeviceCounters, FRAME_FLAG_LATE, Packet, TOTAL_CHANNELS};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub const SEQ_MASK: u32 = 0xFFFF_FFFF;
@@ -411,7 +411,7 @@ pub fn segments_to_payload(segments: &[Segment], arrival: f64, source: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bwim::{parse_packet, tests::make_v2_packet};
+    use crate::bwim_protocol::{parse_packet, tests::make_v2_packet};
 
     fn pkt(seq: u32) -> Packet {
         parse_packet(&make_v2_packet(seq, 5 * seq, 0, 5)).unwrap()

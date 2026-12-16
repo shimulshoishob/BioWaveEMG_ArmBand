@@ -1,0 +1,131 @@
+{
+  "created_at_text": "2026-12-16 23:37:04",
+  "accuracy": 0.47345132743362833,
+  "balanced_accuracy": 0.592059374863769,
+  "macro_f1": 0.49407377362571064,
+  "train_windows": 900,
+  "test_windows": 226,
+  "train_seconds": 0.06019220896996558,
+  "latency_ms": 0.14948053285479546,
+  "num_features": 70,
+  "model": "svm_linear",
+  "model_name": "SVM (linear)",
+  "model_params": {
+    "c": 1.0
+  },
+  "classes": [
+    "fist_close",
+    "left",
+    "rest",
+    "right",
+    "up"
+  ],
+  "class_window_counts": {
+    "fist_close": 140,
+    "left": 141,
+    "rest": 563,
+    "right": 141,
+    "up": 141
+  },
+  "segment_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 24
+  },
+  "channel_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 4
+  },
+  "input_channels": 4,
+  "skipped_channel_segments": 0,
+  "confusion_matrix": [
+    [
+      17,
+      0,
+      5,
+      3,
+      3
+    ],
+    [
+      0,
+      17,
+      6,
+      4,
+      1
+    ],
+    [
+      17,
+      17,
+      31,
+      18,
+      30
+    ],
+    [
+      3,
+      2,
+      4,
+      19,
+      0
+    ],
+    [
+      2,
+      2,
+      2,
+      0,
+      23
+    ]
+  ],
+  "classification_report_text": "              precision     recall   f1-score    support\n\n  fist_close     0.4359     0.6071     0.5075         28\n        left     0.4474     0.6071     0.5152         28\n        rest     0.6458     0.2743     0.3851        113\n       right     0.4318     0.6786     0.5278         28\n          up     0.4035     0.7931     0.5349         29\n\n    accuracy                           0.4735        226\n   macro avg     0.4729     0.5921     0.4941        226\nweighted avg     0.5376     0.4735     0.4533        226",
+  "classification_report_dict": {
+    "fist_close": {
+      "precision": 0.4358974358974359,
+      "recall": 0.6071428571428571,
+      "f1-score": 0.5074626865671642,
+      "support": 28.0
+    },
+    "left": {
+      "precision": 0.4473684210526316,
+      "recall": 0.6071428571428571,
+      "f1-score": 0.5151515151515151,
+      "support": 28.0
+    },
+    "rest": {
+      "precision": 0.6458333333333334,
+      "recall": 0.2743362831858407,
+      "f1-score": 0.38509316770186336,
+      "support": 113.0
+    },
+    "right": {
+      "precision": 0.4318181818181818,
+      "recall": 0.6785714285714286,
+      "f1-score": 0.5277777777777778,
+      "support": 28.0
+    },
+    "up": {
+      "precision": 0.40350877192982454,
+      "recall": 0.7931034482758621,
+      "f1-score": 0.5348837209302325,
+      "support": 29.0
+    },
+    "accuracy": 0.47345132743362833,
+    "macro avg": {
+      "precision": 0.47288522880628153,
+      "recall": 0.592059374863769,
+      "f1-score": 0.49407377362571064,
+      "support": 226.0
+    },
+    "weighted avg": {
+      "precision": 0.5376251068059406,
+      "recall": 0.47345132743362833,
+      "f1-score": 0.45326606762472604,
+      "support": 226.0
+    }
+  },
+  "history": [],
+  "model_file": "svm_linear_model.joblib",
+  "run_dir": "trained_model/svm_linear/run_20261216_233708",
+  "model_path": "trained_model/svm_linear/run_20261216_233708/svm_linear_model.joblib",
+  "rust_export": {
+    "bwmodel": "svm_linear_model.bwmodel.json",
+    "onnx": null,
+    "native_model": false,
+    "onnx_reason": "issues\nto get the converter implemented or even contribute to the\nproject. If the model is a custom model, a new converter must\nbe implemented. Examples can be found in the gallery.\n"
+  }
+}

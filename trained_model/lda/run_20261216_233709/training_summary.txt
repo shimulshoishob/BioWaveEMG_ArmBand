@@ -1,0 +1,10 @@
+Model: Linear Discriminant Analysis
+Run Folder: trained_model/lda/run_20261216_233709
+Model File: trained_model/lda/run_20261216_233709/lda_model.joblib
+Recordings: 1 file(s) | Split: segments
+Accuracy: 0.5221 | Balanced accuracy: 0.5473 | Macro F1: 0.5146
+Train windows: 900 | Test windows: 226
+Training time: 0.0 s | Prediction time: 0.10 ms per window
+Window: 200 ms (100 samples) | Stride: 50 ms (25 samples) | Edge trim: 250 ms
+Input channels: 4
+Classes: fist_close, left, rest, right, up

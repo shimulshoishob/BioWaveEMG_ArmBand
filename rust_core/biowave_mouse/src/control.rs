@@ -1,7 +1,7 @@
 //! Wi-Fi control plane of the ESP32 firmware (mouse_controller.ControlProtocol):
 //! `CHALLENGE` -> `CHALLENGE|<nonce>`, then `CMD|<nonce>|<payload...>|<hmac>` -> `ACK|...` or `ERR|...`.
 
-use biowave_core::bwim::sign_message;
+use biowave_core::bwim_protocol::sign_message;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::time::Duration;
 

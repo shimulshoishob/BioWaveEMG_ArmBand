@@ -12,8 +12,8 @@ mod control;
 mod pipeline;
 
 use biowave_core::gating::{DecisionConfig, DecisionEngine};
-use biowave_core::ingest::{Ingest, IngestConfig, Item};
-use biowave_core::bwim::{EMG_CHANNELS, TOTAL_CHANNELS};
+use biowave_core::bwim_protocol::{EMG_CHANNELS, TOTAL_CHANNELS};
+use biowave_core::ring_buffer::{Ingest, IngestConfig, Item};
 use classifier::Classifier;
 use pipeline::{Pipeline, PipelineConfig, WindowEvent};
 use std::collections::HashMap;

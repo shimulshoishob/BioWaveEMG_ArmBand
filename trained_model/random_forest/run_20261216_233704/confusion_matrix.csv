@@ -1,0 +1,6 @@
+actual/predicted,fist_close,left,rest,right,up
+fist_close,22,0,2,2,2
+left,0,21,1,5,1
+rest,17,19,39,9,29
+right,4,2,2,20,0
+up,1,2,2,0,24
