@@ -1,7 +1,7 @@
 //! Dedicated OS-thread receivers for the BWIM stream (UDP and USB serial).
 //!
 //! Each receiver mirrors the loop of the Python worker it replaces (`WirelessStreamWorker.run`
-//! and `SerialWorker._run_binary` in `code/main.py`): drain the transport, decode, sequence
+//! and `SerialWorker._run_binary` in `code/apps/main.py`): drain the transport, decode, sequence
 //! through [`StreamAssembler`], merge segments for ~20 ms, and hand one payload to the
 //! consumer. The hand-off is a lock-free single-producer/single-consumer ring (`rtrb`); if
 //! the consumer stalls, items wait in a local overflow queue, so nothing is ever dropped

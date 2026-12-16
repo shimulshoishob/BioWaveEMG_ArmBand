@@ -2,7 +2,7 @@
 name = "biowave_mouse"
 version = "0.1.0"
 edition = "2024"
-description = "Standalone BioWave EMG mouse controller (Rust port of code/mouse_controller.py)"
+description = "Standalone BioWave EMG mouse controller (Rust port of code/apps/mouse_controller.py)"
 license = "MIT"
 publish = false
 

@@ -228,7 +228,7 @@ The primary desktop application for live multi-channel signal visualization, sen
 source .venv/bin/activate    # macOS / Linux
 # .\.venv\Scripts\Activate.ps1  # Windows
 
-python code/main.py
+python code/apps/main.py
 ```
 
 `main.py` includes a **Packet Tracer** (live packets/s, missing packets, loss %, jitter), a live **CSV row counter**, an **Options Info** window that lists every option with its current value, and a Data Collection window that follows the study protocol (4 s prepare / 3 s perform / 3 s rest cycles, 9 repetitions per class per hand, blocks of at most 30 cycles with timed breaks, and a hand-switch break). A checkpoint CSV is written at every break.
@@ -236,7 +236,7 @@ python code/main.py
 **Gesture Game (separate app).** The Lane Dash game no longer lives inside `main.py`:
 
 ```bash
-python code/gesture_game_app.py
+python code/apps/gesture_game_app.py
 ```
 
 `main.py` mirrors each smoothed prediction to `127.0.0.1:5005` (UDP); the game listens there. Load a model and calibrate in `main.py` first. Without it the keyboard fallback (arrows / Space / Down) still works.
@@ -247,10 +247,12 @@ python code/gesture_game_app.py
 A fast, lightweight, and self-sufficient human-interface application that maps decoded gestures directly to mouse clicks, continuous directional tracking, and scrolling.
 
 ```bash
-python code/mouse_controller.py
+python code/apps/mouse_controller.py
 ```
 
 * **No Overhead:** Runs independently without loading heavy plotting canvases.
+* **Armband firmware 2.x:** BWIM v2 over Wi-Fi (access key from `code/device_secret.json`) or USB (*Stream: Binary*); pick *CSV text* for the simulator. Lost packets are never classified.
+* **Any trained model file:** open the `*_model.joblib`, `*_model.bwmodel.json` or `*_model.onnx` from `trained_model/`. Random Forest / Extra Trees run on the Rust forest, the 1D CNN on PyTorch or ONNX Runtime. A model trained on N EMG channels uses channels 1..N of the armband.
 * **Majority-Vote Action Buffer:** Filters single-window noise using a 5-window rolling vote (`60% agreement`).
 * **Instant Lab Suite Integration:** Click the **"Open Lab Suite"** button to immediately launch ISO 9241-9 benchmarks against your live connection.
 
@@ -260,7 +262,7 @@ python code/mouse_controller.py
 The merged experimental suite for human factors and motor performance research:
 
 ```bash
-python code/biowave_lab_suite.py
+python code/apps/biowave_lab_suite.py
 ```
 
 * **Experiment Manager:** Run matched controller trials across 4 standard conditions:
@@ -279,7 +281,7 @@ python code/biowave_lab_suite.py
 Enables full development and testing of all desktop tools without requiring physical hardware.
 
 ```bash
-python code/emg_simulator_app.py
+python code/apps/emg_simulator_app.py
 ```
 
 **How to connect to the simulator:**
@@ -354,7 +356,7 @@ Step 7: ISO 9241-9 Benchmarks
 2. **Channel Baseline Calibration:**
    Hold arms in a relaxed state (Rest Baseline for 3s), followed by isometric contraction (Flex Baseline for 3s). The software computes SNR, baseline mean, variance, and flags dead/noisy electrodes.
 3. **Guided Data Collection:**
-   Choose gestures (e.g., *Rest, Fist Close, Left, Right, Up, Down*), set repetitions (e.g., 5-10 reps), contraction duration (e.g., 2.5s), and rest duration (2.0s). Save recording bundles to `dataset/`.
+   Choose gestures (e.g., *Rest, Fist Close, Left, Right, Up, Down*), set repetitions (e.g., 5-10 reps), contraction duration (e.g., 2.5s), and rest duration (2.0s). Recording bundles are saved to `Result/` at the repository root.
 4. **Train Random Forest Model:**
    Select recorded CSV datasets, set window size (e.g., `200 ms` / 100 samples) and stride (e.g., `50 ms` / 25 samples). Train the classifier and inspect the Confusion Matrix and Classification Report.
 5. **Model Verification:**
@@ -369,7 +371,7 @@ Step 7: ISO 9241-9 Benchmarks
 ## 🧠 Signal Processing & Feature Contract
 
 ### 231-Dimensional Canonical Feature Vector
-Feature extraction is standardized across the entire ecosystem via `code/rf_features.py`. For an 11-channel input (8 EMG + 3 IMU), the feature vector dimension is calculated as:
+Feature extraction is standardized across the entire ecosystem via `code/features_ml/rf_features.py`. For an 11-channel input (8 EMG + 3 IMU), the feature vector dimension is calculated as:
 
 $$\text{Total Features} = (N \times 15) + N + \frac{N(N - 1)}{2} = 165 + 11 + 55 = 231$$
 
@@ -393,7 +395,7 @@ For each channel, 15 time & spectral features are extracted:
 Plus $N$ **RMS Ratio** features and $\frac{N(N-1)}{2}$ **Pairwise Channel Covariance** features.
 
 ### Temporal Gating & Majority Vote Decision Engine
-To eliminate accidental clicks and motion jitter, `code/emg_v4_core.py` and `code/mouse_controller.py` enforce a multi-tier safety pipeline:
+To eliminate accidental clicks and motion jitter, `code/core_engine/emg_v4_core.py` and `code/apps/mouse_controller.py` enforce a multi-tier safety pipeline:
 
 * **Confidence Gate:** Rejects predictions below `EMG_CONFIDENCE_THRESHOLD` (default: `0.75`).
 * **Majority Vote Buffer:** Requires at least 3 out of 5 consecutive predictions (`60%`) to agree before an action is dispatched.
@@ -467,17 +469,30 @@ BioWaveEMG_ArmBand/
 ├── ESP32_S3 Setup/
 │   └── EMG_IMU_WIFI_SETUP.ino             # FreeRTOS 500Hz EMG + 200Hz IMU firmware
 ├── code/
-│   ├── main.py                            # Full Biosignal Studio (Data collect, Train, Plot)
-│   ├── mouse_controller.py                # Standalone Adaptive Mouse Controller
-│   ├── biowave_lab_suite.py               # ISO 9241-9 Task, Experiment Manager & Figures
-│   ├── emg_simulator_app.py               # Synthetic Multi-Channel EMG TCP Simulator
-│   ├── emg_v4_core.py                     # Causal DSP filters, calibration & safety core
-│   ├── realtime_pipeline.py               # Lock-free Sample Ring Buffer & Profiler
-│   ├── rf_features.py                     # 231-D Canonical Feature Extraction Contract
-│   ├── app_theme.py                       # Cross-platform Dark Theme & HiDPI scaling
-│   └── tests/
-│       └── test_emg_v4_core.py            # Unit tests for core mathematical modules
-├── dataset/                               # Structured CSV data bundles & metadata
+│   ├── apps/                              # A. Apps you run
+│   │   ├── main.py                        # Full Biosignal Studio (Data collect, Train, Plot)
+│   │   ├── mouse_controller.py            # Standalone Adaptive Mouse Controller
+│   │   ├── biowave_lab_suite.py           # ISO 9241-9 Task, Experiment Manager & Figures
+│   │   ├── emg_simulator_app.py           # Synthetic Multi-Channel EMG TCP Simulator
+│   │   └── gesture_game_app.py            # Lane Dash game driven by predicted gestures
+│   ├── core_engine/                       # B. Core engine (no GUI)
+│   │   ├── emg_v4_core.py                 # BWIM parsing, DSP filters, calibration & safety core (Rust bridge)
+│   │   ├── realtime_pipeline.py           # Sample Ring Buffer & Profiler
+│   │   └── channel_quality.py             # Per-electrode contact checks
+│   ├── features_ml/                       # C. Features and ML
+│   │   ├── rf_features.py                 # 231-D Canonical Feature Extraction Contract (Rust bridge)
+│   │   ├── ml_models.py                   # Model zoo & training pipeline
+│   │   └── model_export.py                # .bwmodel.json / .onnx export for the Rust mouse
+│   ├── recording_study/                   # D. Recording and study
+│   │   ├── session_recording.py           # Continuous recorder, labelling, quality report
+│   │   └── study_meta.py                  # Participant IDs, session naming, counterbalancing
+│   ├── look/
+│   │   └── app_theme.py                   # E. Cross-platform Dark Theme & HiDPI scaling
+│   ├── tests/                             # pytest suite (incl. Rust parity tests)
+│   ├── benchmarks/                        # Python vs Rust timing scripts
+│   └── tools/                             # repair_sessions.py, ui_audit.py
+├── Result/                                # New recordings from main.py (signals, events, quality, metadata)
+├── dataset/                               # Older recordings (pilot / before Result/)
 ├── trained_model/                         # Exported .joblib models & evaluation reports
 ├── EMG_1D_CNN/
 │   └── 1D_ResNet.ipynb                    # Deep Learning 1D-ResNet training pipeline

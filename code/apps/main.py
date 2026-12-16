@@ -1,3 +1,10 @@
+# code/ is split into folders (apps, core_engine, features_ml, recording_study, look); make them importable.
+import os as _os, sys as _sys
+_CODE_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _sub in ("look", "recording_study", "features_ml", "core_engine", "apps"):
+    if _os.path.join(_CODE_DIR, _sub) not in _sys.path:
+        _sys.path.insert(1, _os.path.join(_CODE_DIR, _sub))
+
 import csv
 import hashlib
 import hmac
@@ -144,12 +151,17 @@ except Exception:
     HAS_JOBLIB_PARALLEL = False
 
 # --- PATHS ---
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+# SCRIPT_DIR is the code/ folder (this file lives in code/apps/): images/ and device_secret.json are there.
+SCRIPT_DIR = _CODE_DIR
 if os.path.basename(SCRIPT_DIR).lower() == "code":
     PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 else:
     PROJECT_ROOT = SCRIPT_DIR
-DATASET_DIR = os.path.join(PROJECT_ROOT, "dataset")
+# Recordings (session signals, events, quality and study metadata) go to Result/ at the repository root.
+# Recordings made before this change stay in dataset/; "Scan Dataset Folder" lists both folders.
+RESULT_DIR = os.path.join(PROJECT_ROOT, "Result")
+DATASET_DIR = RESULT_DIR
+LEGACY_DATASET_DIR = os.path.join(PROJECT_ROOT, "dataset")   # older recordings; also listed by Scan
 TRAINED_MODEL_DIR = os.path.join(PROJECT_ROOT, "trained_model")
 os.makedirs(DATASET_DIR, exist_ok=True)
 os.makedirs(TRAINED_MODEL_DIR, exist_ok=True)
@@ -3286,6 +3298,13 @@ class ModelTrainingDialog(QDialog):
         if not os.path.isdir(root):
             root = DATASET_DIR
         found = ml_models.find_recordings(root)
+        roots = [root]
+        # recordings made before Result/ existed stay in dataset/: list those too
+        if os.path.isdir(LEGACY_DATASET_DIR) and os.path.normcase(os.path.abspath(LEGACY_DATASET_DIR)) != os.path.normcase(os.path.abspath(root)):
+            seen = {os.path.normcase(os.path.abspath(f)) for f in found}
+            found += [f for f in ml_models.find_recordings(LEGACY_DATASET_DIR) if os.path.normcase(os.path.abspath(f)) not in seen]
+            roots.append(LEGACY_DATASET_DIR)
+        root = " and ".join(roots)
         if not found:
             QMessageBox.information(self, "No Recordings", f"No signals_*.csv or emg_data_*.csv files found under:\n{root}")
             return

@@ -1,4 +1,4 @@
-//! Rust port of the causal preprocessing and calibration in `code/emg_v4_core.py`.
+//! Rust port of the causal preprocessing and calibration in `code/core_engine/emg_v4_core.py`.
 //!
 //! * [`Preprocessor`] = `RealTimePreprocessor`: baseline removal, one-pole high-pass,
 //!   one-pole low-pass, RBJ notch (transposed direct form II), optional activation

@@ -45,11 +45,18 @@ class TrainingDialogTests(unittest.TestCase):
             data = os.path.join(d, "data")
             write_recording(data, "S01_day01_left_20261105T000000Z", 1)
             write_recording(data, "S02_day01_left_20261105T000100Z", 2)
+            old = os.path.join(d, "dataset")                                    # recordings made before Result/
+            write_recording(old, "S03_day01_left_20261104T000000Z", 3)
+            app.LEGACY_DATASET_DIR, saved_legacy = old, app.LEGACY_DATASET_DIR
+            self.addCleanup(setattr, app, "LEGACY_DATASET_DIR", saved_legacy)
             win = app.EMGVisualizer()
             win.record_save_dir = data
             win.open_rf_training_dialog()
             dlg = win.training_dialog
             dlg.on_scan_dataset()
+            self.assertEqual(len(dlg.dataset_paths()), 3)                        # Result/ and the old dataset/ folder
+            self.assertTrue(any("S03_" in p for p in dlg.dataset_paths()))
+            dlg.add_dataset_paths([p for p in dlg.dataset_paths() if "S03_" not in p], clear=True)
             self.assertEqual(len(dlg.dataset_paths()), 2)                        # new recordings are ticked
             self.assertIn("2 recording(s) selected", dlg.lbl_data_summary.text())
             dlg.output_dir_edit.setText(os.path.join(d, "models"))

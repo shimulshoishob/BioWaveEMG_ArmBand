@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | Technical documentation for the desktop application and ESP32-S3 firmware |
-| Application version | 2.0.0 (`APP_VERSION` in `code/main.py`) |
+| Application version | 2.0.0 (`APP_VERSION` in `code/apps/main.py`) |
 | Firmware version | `emg-imu-2.0.0` (`FW_VERSION`), wire protocol **BWIM v2** |
 | Sampling rate | 500 Hz, 8 EMG channels + 3 IMU angles |
 | Status | Describes branch `publication-grade-dataset`. Firmware compiled but not yet validated on hardware. |
@@ -15,7 +15,7 @@
 BioWave is a research system for collecting, inspecting and classifying surface-EMG gesture data from an 8-channel armband with an inertial sensor. It consists of:
 
 1. **Firmware** (`ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2.ino`) that samples the sensors and streams them over Wi-Fi (UDP) or USB.
-2. **Desktop application** (`code/main.py`, PyQt5) that receives the stream, shows it live, runs a timed data-collection protocol, records the data, and trains/runs a Random-Forest gesture classifier.
+2. **Desktop application** (`code/apps/main.py`, PyQt5) that receives the stream, shows it live, runs a timed data-collection protocol, records the data, and trains/runs a Random-Forest gesture classifier.
 3. **Supporting modules and tools** for packet sequencing, recording, study metadata, and repair of pilot data.
 
 The design goal for data collection is that **every saved sample is traceable to a device frame, every gap is explicit, every label boundary is sample-accurate, and no participant names are stored.**
@@ -41,12 +41,12 @@ The design goal for data collection is that **every saved sample is traceable to
 |---|---|
 | `ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2.ino` | Current firmware |
 | `ESP32_S3 Setup/secrets.example.h` | Template for the gitignored `secrets.h` (device key) |
-| `code/main.py` | Desktop application |
-| `code/emg_v4_core.py` | Pure logic: BWIM parsing, USB framing, sequencing, calibration, preprocessing |
-| `code/session_recording.py` | Continuous recorder, event log, labelling, quality report |
-| `code/study_meta.py` | Participant IDs, folder naming, counterbalancing, metadata JSON |
+| `code/apps/main.py` | Desktop application |
+| `code/core_engine/emg_v4_core.py` | Pure logic: BWIM parsing, USB framing, sequencing, calibration, preprocessing |
+| `code/recording_study/session_recording.py` | Continuous recorder, event log, labelling, quality report |
+| `code/recording_study/study_meta.py` | Participant IDs, folder naming, counterbalancing, metadata JSON |
 | `code/tools/repair_sessions.py` | Repair tool for pilot recordings |
-| `code/gesture_game_app.py` | Separate demo game driven by predicted gestures |
+| `code/apps/gesture_game_app.py` | Separate demo game driven by predicted gestures |
 | `code/tests/` | Automated tests (`pytest`) |
 | `dataset/`, `trained_model/`, `experiment_results/` | Data and models; not modified by the tooling |
 
@@ -160,7 +160,7 @@ Wi-Fi credentials are stored obfuscated in flash using a key derived from the de
 python3 -m venv code/.venv && source code/.venv/bin/activate
 pip install -r requirements.txt
 cp code/device_secret.example.json code/device_secret.json   # set the same key as secrets.h
-python code/main.py
+python code/apps/main.py
 ```
 
 `code/device_secret.json` is gitignored. The app refuses to talk to a device while the key is empty, the placeholder, or shorter than 16 characters.

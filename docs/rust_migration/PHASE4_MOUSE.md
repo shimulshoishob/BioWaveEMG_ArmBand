@@ -15,8 +15,8 @@ UDP / USB (BWIM v1+v2, gap rows) -> causal filter (v2) or adaptive baseline (leg
 
 | File | What it is |
 |---|---|
-| `code/model_export.py` | Writes `*.bwmodel.json` (classes, window, stride, channels, preprocessing, probability-column mapping and, for Random Forest / Extra Trees, every tree) and `*.onnx` next to a `.joblib`. Never raises. Command line: `python model_export.py model.joblib` |
-| `code/main.py` | `_save_training_run` calls the exporter after `joblib.dump`; the result is stored as `rust_export` in the run's results (failures are logged, training is never affected) |
+| `code/features_ml/model_export.py` | Writes `*.bwmodel.json` (classes, window, stride, channels, preprocessing, probability-column mapping and, for Random Forest / Extra Trees, every tree) and `*.onnx` next to a `.joblib`. Never raises. Command line: `python model_export.py model.joblib` |
+| `code/apps/main.py` | `_save_training_run` calls the exporter after `joblib.dump`; the result is stored as `rust_export` in the run's results (failures are logged, training is never affected) |
 | `EMG_1D_CNN/1D_ResNet.ipynb` | New last cell: exports the ResNet to ONNX (raw ADC in, StandardScaler and softmax inside the graph) plus a `.bwmodel.json`, and checks ONNX Runtime against PyTorch |
 | `rust_core/biowave_core/src/model.rs` | Loads `.bwmodel.json`; native forest `predict_proba`; label/confidence/margin rules of `InferenceWorker` |
 | `rust_core/biowave_core/src/gating.rs` | `DecisionEngine` (= `GestureDecisionEngine`), `SampleRing` (= `SampleRingBuffer`), `BaselineTracker` (= `apply_baseline`), `assess_signal_quality` |
@@ -101,7 +101,7 @@ apps start.
 ## Using it
 
 1. Train as usual in `main.py`. Next to `..._model.joblib` you now get `..._model.bwmodel.json` (and `.onnx`).
-   For older models: `python code/model_export.py path/to/model.joblib`.
+   For older models: `python code/features_ml/model_export.py path/to/model.joblib`.
 2. Run (dry run first: it prints the actions without moving the cursor):
 
 ```bash

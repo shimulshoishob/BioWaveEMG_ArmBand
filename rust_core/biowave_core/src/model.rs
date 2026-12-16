@@ -1,4 +1,4 @@
-//! Models exported by `code/model_export.py` (`*.bwmodel.json`) and the label/confidence/margin
+//! Models exported by `code/features_ml/model_export.py` (`*.bwmodel.json`) and the label/confidence/margin
 //! logic of `mouse_controller.InferenceWorker`.
 //!
 //! Random Forest / Extra Trees are evaluated natively: each tree is walked with scikit-learn's

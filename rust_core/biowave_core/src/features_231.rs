@@ -1,4 +1,4 @@
-//! Rust port of `code/rf_features.py::extract_window_features_legacy`.
+//! Rust port of `code/features_ml/rf_features.py::extract_window_features_legacy`.
 //!
 //! The Python function is the contract: deployed joblib models were trained on
 //! what it computes. This port reproduces it feature by feature, in the same

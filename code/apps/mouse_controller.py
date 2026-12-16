@@ -8,33 +8,49 @@ workflow, and its own real-time RF inference pipeline built on top of the
 shared, unit-tested core modules (rf_features.py for feature extraction,
 emg_v4_core.py for calibration/signal-quality/decision logic, and
 realtime_pipeline.py for the sample ring buffer). Point it at a pretrained
-`.joblib` model (trained in main.py) and it goes straight from "connect" to
+model (trained in main.py) and it goes straight from "connect" to
 "controlling the mouse" - no graphing, data collection, or training UI.
+
+Device: armband firmware 2.x (EMG_IMU_WIFI_SETUP_V2): BWIM v2 packets (8 EMG + 3 IMU, 500 Hz)
+over Wi-Fi (UDP 5000, signed START/PING/STOP on 5001) or USB (USBSTART, COBS + CRC-16 frames);
+older BWIM v1 firmware and the CSV simulator still work. Lost packets become gap rows that are
+never classified. The receive threads run in Rust when the biowave_core extension is installed.
+
+Models: the *_model.joblib, *_model.bwmodel.json or *_model.onnx written by training (see
+features_ml/model_runtime.py): Random Forest / Extra Trees run on the Rust forest, the 1D CNN on
+PyTorch or ONNX Runtime, the rest on scikit-learn. A model trained on N EMG channels reads EMG
+channels 1..N of the stream; calibration and the signal check cover those channels.
 
 This is the single mouse-controller entry point; it replaces the former
 Mouse_wireless_v2.py and Mouse_wireless_standalone_v3.py forks (see git
 history / code/LAB_SUITE_CHANGES.md for that evolution).
 
 Requires: PyQt5, numpy, joblib, pyserial, and pyautogui for actually moving
-the cursor.
+the cursor; onnxruntime only for .onnx models, torch only for 1D CNN .joblib files.
 """
+
+# code/ is split into folders (apps, core_engine, features_ml, recording_study, look); make them importable.
+import os as _os, sys as _sys
+_CODE_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _sub in ("look", "recording_study", "features_ml", "core_engine", "apps"):
+    if _os.path.join(_CODE_DIR, _sub) not in _sys.path:
+        _sys.path.insert(1, _os.path.join(_CODE_DIR, _sub))
 
 import sys
 import os
+import json
 import time
 import threading
 import socket
-import struct
-import subprocess
 import hashlib
 import hmac
 import logging
 from dataclasses import dataclass
 from collections import deque
+from typing import Optional
 from urllib.parse import quote
 
 import numpy as np
-import joblib
 import serial
 import serial.tools.list_ports
 
@@ -55,15 +71,19 @@ from app_theme import app_stylesheet, apply_dark_title_bar, configure_high_dpi, 
 # controller_adapters.py, async_csv.py, and iso_9241_9_task.py into one tool.
 from biowave_lab_suite import PerformanceLogger, PerformanceTarget, AnalysisSuiteWindow
 from emg_v4_core import (
-    FEATURE_EXTRACTOR_VERSION, LEGACY_PREPROCESSING_VERSION, PREPROCESSING_VERSION,
-    CalibrationProfile, GestureDecisionEngine, PreprocessingConfig, RealTimePreprocessor,
-    SampleBatch, SignalQuality, WirelessStats, assess_signal_quality, compute_calibration,
-    expected_feature_count, validate_model_artifact,
+    EMG_CHANNELS, FRAME_DTYPE_V1, IMU_CHANNELS, LEGACY_PREPROCESSING_VERSION, NATIVE_INGEST, NATIVE_USB_INGEST,
+    PREPROCESSING_VERSION, CalibrationProfile, GestureDecisionEngine, PreprocessingConfig, RealTimePreprocessor,
+    SampleBatch, SignalQuality, StreamAssembler, UsbFrameDecoder, assess_signal_quality, compute_calibration,
+    expected_feature_count, parse_bwim_packet, segments_to_payload,
 )
 from realtime_pipeline import SampleRingBuffer, StageProfiler
 # The single canonical feature extractor, shared with the trainer in main.py.
 # Controller and trainer therefore cannot drift feature ordering.
 from rf_features import extract_window_features
+# Loads .joblib / .bwmodel.json / .onnx models with the fastest matching engine.
+from model_runtime import (
+    MODEL_FILE_FILTER, RAW_ADC_PREPROCESSING, LoadedModel, check_compatibility, class_index_map, load_model_file,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 LOG = logging.getLogger("biowave.mouse")
@@ -82,32 +102,37 @@ except Exception:
 
 # ============================== CONSTANTS ================================
 
-DEFAULT_BAUD_RATE = 921600         # Wired EMG stream baud rate.
-USB_SERIAL_BAUD = 115200           # Baud rate used only for USB provisioning handshakes.
+# Must match the firmware (EMG_IMU_WIFI_SETUP_V2.ino, FW "emg-imu-2.x"): USB CDC at 921600 baud,
+# UDP stream on 5000, control on 5001, BWIM v2 packets of 5 frames (8 EMG + 3 IMU) at 500 Hz.
+DEFAULT_BAUD_RATE = 921600         # Wired EMG stream baud rate (firmware USB_SERIAL_BAUD).
+USB_SERIAL_BAUD = 921600           # Same port speed for the INFO / PROVISION handshakes.
 SERIAL_BOOT_WAIT_S = 3.5
 SERIAL_RESPONSE_TIMEOUT_S = 15.0
+USB_KEEPALIVE_INTERVAL_S = 2.0     # USBSTART until packets flow, then USBPING (firmware times out after 5 s).
 SAMPLE_RATE = 500                  # Hz, matches the ESP32 firmware.
 WINDOW_SIZE = 1000                 # Rolling sample buffer length (channels x samples).
-DEFAULT_WIRED_CHANNELS = 4
+DEFAULT_WIRED_CHANNELS = 4         # CSV text streams only (simulator / USBSTARTCSV); binary USB is always 8 + 3.
 
-DEFAULT_DEVICE_ACCESS_KEY = "CHANGE_THIS_TO_A_LONG_RANDOM_KEY"
+PLACEHOLDER_DEVICE_ACCESS_KEY = "CHANGE_THIS_TO_A_LONG_RANDOM_KEY"
+DEFAULT_DEVICE_ACCESS_KEY = PLACEHOLDER_DEVICE_ACCESS_KEY      # kept for older imports
+MIN_DEVICE_ACCESS_KEY_LEN = 16
+DEVICE_SECRET_PATH = os.path.join(_CODE_DIR, "device_secret.json")   # gitignored, shared with main.py
 WIFI_STREAM_PORT = 5000
 WIFI_CONTROL_PORT = 5001
 DISCOVERY_ADDRESS = "255.255.255.255"
-DISCOVERY_TIMEOUT = 1.2
+DISCOVERY_TIMEOUT = 2.0            # total wait for replies; the request is repeated halfway (UDP is lossy)
 CONTROL_TIMEOUT = 2.0
-KEEPALIVE_INTERVAL_MS = 2000       # Matches main app: periodic PING keeps the ESP32 stream alive.
+CONTROL_RETRY_BACKOFF_S = (0.2, 0.5, 1.0)   # waits before retry 1..3 of a control command
+KEEPALIVE_INTERVAL_MS = 2000       # Periodic PING keeps the ESP32 stream alive (firmware timeout 15 s).
 KEEPALIVE_MAX_FAILURES = 3         # Consecutive failed pings before we flag the link as lost.
+UDP_RECV_BUFFER_BYTES = 4 * 1024 * 1024
+STREAM_EMIT_INTERVAL_S = 0.020     # Receivers hand the UI one merged batch per ~20 ms.
 
-WIRELESS_EMG_CHANNELS = 8
-WIRELESS_IMU_CHANNELS = 3
+WIRELESS_EMG_CHANNELS = EMG_CHANNELS                     # 8
+WIRELESS_IMU_CHANNELS = IMU_CHANNELS                     # 3 (roll, pitch, yaw)
 WIRELESS_TOTAL_CHANNELS = WIRELESS_EMG_CHANNELS + WIRELESS_IMU_CHANNELS
-WIFI_PACKET_HEADER_FORMAT = "<4sBBHI"
-WIFI_PACKET_HEADER_SIZE = struct.calcsize(WIFI_PACKET_HEADER_FORMAT)
-WIRELESS_FRAME_FORMAT = "<IIII8HfffB3x"
-WIRELESS_FRAME_SIZE = struct.calcsize(WIRELESS_FRAME_FORMAT)
 WIRELESS_FRAMES_PER_PACKET = 5
-WIRELESS_PACKET_SIZE = WIFI_PACKET_HEADER_SIZE + (WIRELESS_FRAME_SIZE * WIRELESS_FRAMES_PER_PACKET)
+WIRELESS_FRAME_SIZE = FRAME_DTYPE_V1.itemsize            # header-less legacy frames (very old firmware)
 
 CAL_TICK_MS = 100
 CAL_REST_MS = 3000
@@ -118,7 +143,7 @@ BASE_ADAPT_ALPHA = 0.001           # Slow baseline drift compensation.
 BASE_ADAPT_GUARD = 80.0            # Only adapt baseline while signal is near rest.
 RF_LABEL_SMOOTH_WINDOW = 5         # Majority-vote smoothing window for displayed label.
 GESTURE_MIN_CONFIDENCE_DEFAULT = 65.0
-MAX_INFERENCE_PACKET_GAP = 1        # A larger UDP loss invalidates a window; never classify it.
+MAX_INFERENCE_PACKET_GAP = 1        # A larger loss invalidates a window; never classify it.
 
 MOUSE_ACTIONS = [
     "Ignore",
@@ -134,6 +159,27 @@ def sign_message(secret, *parts):
     return hmac.new(secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def access_key_problem(key):
+    """Why ``key`` must not be used to talk to a device, or "" when it is acceptable."""
+    key = str(key or "").strip()
+    if not key:
+        return "No device access key is set. Enter it, or put it in code/device_secret.json (see device_secret.example.json)."
+    if key == PLACEHOLDER_DEVICE_ACCESS_KEY:
+        return "The device access key is still the placeholder. Set a real key in secrets.h (firmware) and code/device_secret.json."
+    if len(key) < MIN_DEVICE_ACCESS_KEY_LEN:
+        return f"The device access key is too short (minimum {MIN_DEVICE_ACCESS_KEY_LEN} characters)."
+    return ""
+
+
+def load_device_access_key(path=DEVICE_SECRET_PATH):
+    """Key from the gitignored device_secret.json (the same file main.py uses), or ""."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return str(json.load(fh).get("device_access_key", "")).strip()
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def get_local_ip_for_target(target_ip):
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -141,6 +187,19 @@ def get_local_ip_for_target(target_ip):
         return probe.getsockname()[0]
     finally:
         probe.close()
+
+
+def _parse_rate_field(text):
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def is_rest_label(label):
+    """Training uses lower-case dataset names ("rest"); the safety gate expects REST."""
+    return str(label or "").strip().lower() == "rest"
 
 
 # ================================ DATACLASSES ==============================
@@ -155,6 +214,7 @@ class DeviceInfo:
     imu_ready: bool
     streaming: bool
     firmware: str
+    sample_rate_hz: Optional[float] = None
 
     @property
     def summary(self):
@@ -169,28 +229,28 @@ class SerialDeviceInfo:
     imu_ready: bool
     wifi_saved: bool
     firmware: str
+    sample_rate_hz: Optional[float] = None
 
 
 # ============================ WIRELESS PROTOCOL =============================
 
 class ControlProtocol:
-    """UDP control-plane protocol for discovering and driving the wireless
-    BioWave EMG device (mirrors the ESP32 firmware's HELLO/CHALLENGE/START/STOP)."""
+    """UDP control-plane protocol of the ESP32 firmware: DISCOVER/HELLO, CHALLENGE, START/STOP/PING.
+
+    Same behaviour as main.py: the firmware ties a challenge to the sender's (ip, port), so the
+    CHALLENGE request and the signed command leave from one socket, and lost datagrams are retried
+    with a fresh challenge."""
 
     @staticmethod
     def parse_device_info(message, source_ip):
         parts = message.strip().split("|")
-        if len(parts) != 8 or parts[0] != "HELLO":
+        # 8 fields from firmware < 2.0; 2.0+ appends the sampling rate (Hz).
+        if len(parts) not in (8, 9) or parts[0] != "HELLO":
             raise ValueError("Unexpected device response.")
         return DeviceInfo(
-            ip=source_ip,
-            device_id=parts[1],
-            device_name=parts[2],
-            wifi_mode=parts[3],
-            reported_ip=parts[4],
-            imu_ready=parts[5] == "1",
-            streaming=parts[6] == "1",
-            firmware=parts[7],
+            ip=source_ip, device_id=parts[1], device_name=parts[2], wifi_mode=parts[3], reported_ip=parts[4],
+            imu_ready=parts[5] == "1", streaming=parts[6] == "1", firmware=parts[7],
+            sample_rate_hz=_parse_rate_field(parts[8]) if len(parts) > 8 else None,
         )
 
     @staticmethod
@@ -199,7 +259,6 @@ class ControlProtocol:
         sock.settimeout(0.2 if expect_multiple else timeout)
         if broadcast:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-
         responses = []
         deadline = time.monotonic() + timeout
         try:
@@ -212,19 +271,66 @@ class ControlProtocol:
                     except socket.timeout:
                         continue
                 return responses
-
             data, addr = sock.recvfrom(2048)
             return data.decode("utf-8", errors="replace"), addr[0]
         finally:
             sock.close()
 
     @staticmethod
-    def discover():
+    def local_ipv4_addresses():
+        """This computer's usable IPv4 addresses (loopback and link-local excluded)."""
+        found = set()
+        try:
+            found.update(socket.gethostbyname_ex(socket.gethostname())[2])
+        except OSError:
+            pass
+        try:
+            found.add(get_local_ip_for_target("8.8.8.8"))     # the adapter with the default route (nothing is sent)
+        except OSError:
+            pass
+        return sorted(ip for ip in found if ip and not ip.startswith("127.") and not ip.startswith("169.254."))
+
+    @staticmethod
+    def discover(extra_targets=()):
+        """Find BioWave devices on the LAN, from every local adapter (a single broadcast often leaves
+        through a VPN / virtual adapter on Windows), to 255.255.255.255 and each /24 broadcast, twice."""
+        socks = []
+        for ip in ControlProtocol.local_ipv4_addresses() or [""]:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.settimeout(0.05)
+            try:
+                sock.bind((ip, 0))
+            except OSError:
+                sock.close()
+                continue
+            socks.append((ip, sock))
+        responses = []
+        try:
+            started = time.monotonic()
+            sent_rounds = 0
+            while time.monotonic() - started < DISCOVERY_TIMEOUT:
+                if sent_rounds == 0 or (sent_rounds == 1 and time.monotonic() - started >= DISCOVERY_TIMEOUT / 2):
+                    sent_rounds += 1
+                    for ip, sock in socks:
+                        targets = {DISCOVERY_ADDRESS, *extra_targets}
+                        if ip:
+                            targets.add(ip.rsplit(".", 1)[0] + ".255")
+                        for target in targets:
+                            try:
+                                sock.sendto(b"DISCOVER", (target, WIFI_CONTROL_PORT))
+                            except OSError:
+                                pass
+                for _, sock in socks:
+                    try:
+                        data, addr = sock.recvfrom(2048)
+                        responses.append((data.decode("utf-8", errors="replace"), addr[0]))
+                    except (socket.timeout, OSError):
+                        continue
+        finally:
+            for _, sock in socks:
+                sock.close()
         devices = {}
-        responses = ControlProtocol.send_and_receive(
-            "DISCOVER", DISCOVERY_ADDRESS, expect_multiple=True,
-            timeout=DISCOVERY_TIMEOUT, broadcast=True,
-        )
         for response, source_ip in responses:
             try:
                 device = ControlProtocol.parse_device_info(response, source_ip)
@@ -234,25 +340,31 @@ class ControlProtocol:
         return list(devices.values())
 
     @staticmethod
-    def get_challenge(target_ip):
-        response, _ = ControlProtocol.send_and_receive("CHALLENGE", target_ip)
+    def get_challenge(target_ip, timeout=None):
+        response, _ = ControlProtocol.send_and_receive("CHALLENGE", target_ip,
+                                                       timeout=CONTROL_TIMEOUT if timeout is None else timeout)
         parts = response.strip().split("|")
         if len(parts) != 2 or parts[0] != "CHALLENGE":
             raise RuntimeError("Device did not return a valid challenge.")
         return parts[1]
 
     @staticmethod
-    def authenticated_command(target_ip, secret, command, *payload):
-        if not secret:
-            raise RuntimeError("Device access key is required.")
-        challenge = ControlProtocol.get_challenge(target_ip)
-        auth = sign_message(secret, command, challenge, *payload)
-        message = "|".join([command, challenge, *payload, auth])
-        response, _ = ControlProtocol.send_and_receive(message, target_ip)
-
-        parts = response.strip().split("|")
-        if not parts:
-            raise RuntimeError("Device returned an empty response.")
+    def _authenticated_once(target_ip, secret, command, payload, timeout):
+        timeout = CONTROL_TIMEOUT if timeout is None else timeout
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(timeout)
+        try:
+            destination = (target_ip, WIFI_CONTROL_PORT)
+            sock.sendto(b"CHALLENGE", destination)
+            parts = sock.recvfrom(2048)[0].decode("utf-8", errors="replace").strip().split("|")
+            if len(parts) != 2 or parts[0] != "CHALLENGE":
+                raise RuntimeError("Device did not return a valid challenge.")
+            challenge = parts[1]
+            auth = sign_message(secret, command, challenge, *payload)
+            sock.sendto("|".join([command, challenge, *payload, auth]).encode("utf-8"), destination)
+            parts = sock.recvfrom(2048)[0].decode("utf-8", errors="replace").strip().split("|")
+        finally:
+            sock.close()
         if parts[0] == "ERR":
             detail = parts[1] if len(parts) > 1 else "UNKNOWN"
             raise RuntimeError(f"Device rejected command: {detail}")
@@ -261,16 +373,32 @@ class ControlProtocol:
         return parts[1:]
 
     @staticmethod
+    def authenticated_command(target_ip, secret, command, *payload, timeout=None, backoff=CONTROL_RETRY_BACKOFF_S):
+        """One signed command, retried with a fresh challenge after lost datagrams. Blocking."""
+        problem = access_key_problem(secret)
+        if problem:
+            raise RuntimeError(problem)
+        last_error = None
+        for attempt in range(len(backoff) + 1):
+            if attempt:
+                time.sleep(backoff[attempt - 1])
+            try:
+                return ControlProtocol._authenticated_once(target_ip, secret, command, payload, timeout)
+            except (OSError, RuntimeError) as exc:      # socket.timeout is an OSError
+                last_error = exc
+        raise RuntimeError(f"{command} failed after {len(backoff) + 1} attempts: {last_error}")
+
+    @staticmethod
     def start_stream(target_ip, secret, client_ip, client_port):
         return ControlProtocol.authenticated_command(target_ip, secret, "START", client_ip, str(client_port))
 
     @staticmethod
     def stop_stream(target_ip, secret):
-        return ControlProtocol.authenticated_command(target_ip, secret, "STOP")
+        return ControlProtocol.authenticated_command(target_ip, secret, "STOP", backoff=(0.2,))
 
     @staticmethod
     def ping(target_ip, secret):
-        return ControlProtocol.authenticated_command(target_ip, secret, "PING")
+        return ControlProtocol.authenticated_command(target_ip, secret, "PING", backoff=(0.2,))
 
 
 class WiFiSerialProvisionProtocol:
@@ -292,15 +420,12 @@ class WiFiSerialProvisionProtocol:
                 ser.reset_output_buffer()
                 ser.write((command + "\n").encode("utf-8"))
                 ser.flush()
-
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
                     raw_line = ser.readline()
                     if not raw_line:
                         continue
-                    line = raw_line.decode("utf-8", errors="replace").strip()
-                    if not line:
-                        continue
+                    line = raw_line.decode("utf-8", errors="replace").strip().strip("\x00")
                     if any(line.startswith(prefix) for prefix in expected_prefixes):
                         return line
         except serial.SerialException as exc:
@@ -308,17 +433,23 @@ class WiFiSerialProvisionProtocol:
         raise RuntimeError("The ESP32 did not return a serial response in time.")
 
     @staticmethod
-    def query_info(port_name):
-        response = WiFiSerialProvisionProtocol._exchange_line(port_name, "INFO", expected_prefixes=("INFO|", "ERR|"))
-        parts = response.split("|")
+    def parse_info(response, port_name=""):
+        parts = response.strip().split("|")
         if len(parts) >= 2 and parts[0] == "ERR":
             raise RuntimeError(f"ESP32 returned an error: {parts[1]}")
-        if len(parts) != 6 or parts[0] != "INFO":
+        # 6 fields from firmware < 2.0; 2.0+ appends the sampling rate (Hz).
+        if len(parts) not in (6, 7) or parts[0] != "INFO":
             raise RuntimeError(f"Unexpected serial response: {response}")
         return SerialDeviceInfo(
             port_name=port_name, device_id=parts[1], device_name=parts[2],
             imu_ready=parts[3] == "1", wifi_saved=parts[4] == "1", firmware=parts[5],
+            sample_rate_hz=_parse_rate_field(parts[6]) if len(parts) > 6 else None,
         )
+
+    @staticmethod
+    def query_info(port_name):
+        response = WiFiSerialProvisionProtocol._exchange_line(port_name, "INFO", expected_prefixes=("INFO|", "ERR|"))
+        return WiFiSerialProvisionProtocol.parse_info(response, port_name)
 
     @staticmethod
     def provision(port_name, ssid, password):
@@ -338,80 +469,240 @@ class WiFiSerialProvisionProtocol:
 
 # ============================== BACKGROUND THREADS ==========================
 
+class LinkStats:
+    """Packet-loss / jitter numbers for the status line, fed from the receiver's assembler stats."""
+
+    def __init__(self):
+        self.packets_received = 0
+        self.packets_missing = 0
+        self.frames_missing = 0
+        self.invalid_packets = 0
+        self.arrival_intervals = deque(maxlen=200)
+        self._last_arrival = None
+
+    def update(self, assembler_stats, arrival=None):
+        if assembler_stats:
+            self.packets_received = int(assembler_stats.get("packets_received", self.packets_received))
+            self.packets_missing = int(assembler_stats.get("packets_missing", self.packets_missing))
+            self.frames_missing = int(assembler_stats.get("frames_missing", self.frames_missing))
+        if arrival is not None and np.isfinite(arrival):
+            if self._last_arrival is not None and arrival > self._last_arrival:
+                self.arrival_intervals.append(arrival - self._last_arrival)
+            self._last_arrival = arrival
+
+    @property
+    def packet_loss_percent(self):
+        total = self.packets_received + self.packets_missing
+        return 100.0 * self.packets_missing / total if total else 0.0
+
+    @property
+    def jitter_ms(self):
+        return float(np.std(self.arrival_intervals) * 1000.0) if len(self.arrival_intervals) > 1 else 0.0
+
+
+def _frames_to_batch(frames):
+    batch = np.empty((frames.shape[0], WIRELESS_TOTAL_CHANNELS), dtype=np.float32)
+    batch[:, :WIRELESS_EMG_CHANNELS] = frames["emg"]
+    batch[:, WIRELESS_EMG_CHANNELS:] = frames["imu"]
+    return batch
+
+
 class SerialWorker(QThread):
-    """Reads a live EMG stream over USB/COM serial (or a socket:// simulator)."""
+    """Reads a live EMG stream over USB/COM serial (or a socket:// simulator).
+
+    * ``binary=True`` (real armband, firmware 2.x): sends USBSTART, then USBPING keepalives, and
+      decodes COBS + CRC-16 framed BWIM v2 packets; lost frames become NaN rows with Valid=0.
+      Payloads are dicts with the same keys as main.py's (``batch`` is 8 EMG + 3 IMU columns).
+      With ``BIOWAVE_RUST_USB=1`` the Rust receive thread does this work.
+    * ``binary=False``: the CSV text stream of the simulator (or USBSTARTCSV firmware mode).
+    """
     batch_received = pyqtSignal(object)
     error_occurred = pyqtSignal(str)
+    device_info_received = pyqtSignal(object)
+    FLUSH_INTERVAL_S = 0.02
 
-    def __init__(self, port_name, baud_rate, num_channels, batch_size=25):
+    def __init__(self, port_name, baud_rate, num_channels, batch_size=25, binary=False):
         super().__init__()
         self.port_name = port_name
         self.baud_rate = baud_rate
         self.num_channels = num_channels
         self.batch_size = batch_size
+        self.binary = bool(binary)
         self.is_socket_url = str(port_name).strip().lower().startswith("socket://")
         self._running = True
         self._serial = None
+        self.stats = LinkStats()
+        self.device_info = None
+        self._packet_counter = 0
 
-    def _close_serial(self):
+    def _close_serial(self, send_stop=False):
         try:
             if self._serial and self._serial.is_open:
+                if send_stop and self.binary:
+                    try:
+                        self._serial.write(b"USBSTOP\n")
+                        self._serial.flush()
+                    except Exception:
+                        pass
                 self._serial.close()
         except Exception:
             pass
         self._serial = None
 
-    def run(self):
-        partial_line = ""
-        batch = []
+    def _open_serial(self):
+        ser = serial.serial_for_url(self.port_name, self.baud_rate, timeout=0.02, write_timeout=1.0, do_not_open=True)
+        if self.binary:
+            try:
+                ser.dtr = False   # do not reset the ESP32 when the port opens
+                ser.rts = False
+            except Exception:
+                pass
+        ser.open()
+        try:
+            ser.set_buffer_size(rx_size=262144)   # Windows only; headroom against UI stalls
+        except Exception:
+            pass
+        try:
+            ser.reset_input_buffer()
+        except Exception:
+            pass
+        return ser
+
+    def _note_info(self, line):
+        if line and self.device_info is None:
+            try:
+                self.device_info = WiFiSerialProvisionProtocol.parse_info(line, self.port_name)
+                self.device_info_received.emit(self.device_info)
+            except Exception:
+                pass
+
+    # -- binary (BWIM v2 over COBS) ---------------------------------------------------
+    def _run_binary_native(self, native):
+        try:
+            ing = native.Ingest.usb(self.port_name, int(self.baud_rate), time.monotonic(),
+                                    keepalive=USB_KEEPALIVE_INTERVAL_S, emit_interval=STREAM_EMIT_INTERVAL_S)
+        except Exception:
+            LOG.exception("Rust USB receiver unavailable; using Python")
+            return False
         try:
             while self._running:
-                try:
-                    if self._serial is None or not self._serial.is_open:
-                        self._serial = serial.serial_for_url(self.port_name, self.baud_rate, timeout=0.02)
-                        try:
-                            self._serial.reset_input_buffer()
-                        except Exception:
-                            pass
-                        partial_line = ""
+                for item in ing.poll(0.05):
+                    if isinstance(item, dict):
+                        self.batch_received.emit(item)
+                    elif item[0] == "error" and self._running:
+                        self.error_occurred.emit(str(item[1]))
+                        self._running = False
+                stats = ing.stats()
+                self.stats.update(stats.get("assembler"), time.monotonic())
+                self._note_info(stats.get("info_line"))
+        finally:
+            ing.stop()
+            for item in ing.poll(0):
+                if isinstance(item, dict):
+                    self.batch_received.emit(item)
+        return True
 
-                    waiting = self._serial.in_waiting
-                    chunk = self._serial.read(waiting if waiting else 1)
-                    if not chunk:
-                        time.sleep(0.001)
-                        continue
+    def _run_binary_python(self):
+        decoder = UsbFrameDecoder()
+        asm = StreamAssembler()
+        pending, last_flush = [], time.monotonic()
+        last_command = last_packet = 0.0
+        while self._running:
+            try:
+                if self._serial is None or not self._serial.is_open:
+                    self._serial = self._open_serial()
+                    decoder = UsbFrameDecoder()
+                    last_command = last_packet = 0.0
+                    self._serial.write(b"INFO\n")
+                now = time.monotonic()
+                if now - last_command >= USB_KEEPALIVE_INTERVAL_S:
+                    streaming = last_packet and (now - last_packet) < USB_KEEPALIVE_INTERVAL_S
+                    self._serial.write(b"USBPING\n" if streaming else b"USBSTART\n")
+                    last_command = now
+                chunk = self._serial.read(max(1, self._serial.in_waiting))
+                now = time.monotonic()
+                if chunk:
+                    packets, bad = decoder.feed(chunk)
+                    self._note_info(decoder.info_line)
+                    self.stats.invalid_packets += bad
+                    for pkt in packets:
+                        last_packet = now
+                        pending.extend(asm.push(pkt, now))
+                pending.extend(asm.poll(now))
+                if pending and (now - last_flush) >= STREAM_EMIT_INTERVAL_S:
+                    self.batch_received.emit(segments_to_payload(pending, now, "wired_binary"))
+                    self.stats.update(asm.stats(), now)
+                    pending, last_flush = [], now
+            except Exception as e:
+                if not self._running:
+                    break
+                self._close_serial()
+                self.error_occurred.emit(str(e))
+                break
+        pending.extend(asm.flush())
+        if pending:
+            self.batch_received.emit(segments_to_payload(pending, time.monotonic(), "wired_binary"))
 
-                    partial_line += chunk.decode("utf-8", errors="ignore")
-                    lines = partial_line.split("\n")
-                    partial_line = lines.pop()
+    # -- CSV text ---------------------------------------------------------------------
+    def _emit_csv(self, batch):
+        arr = np.asarray(batch, dtype=np.float32)
+        packet_no = self._packet_counter
+        self._packet_counter += 1
+        self.batch_received.emit({"batch": arr, "packet_numbers": np.full(arr.shape[0], packet_no, dtype=np.int64),
+                                  "source": "serial", "host_received_monotonic": time.monotonic()})
 
+    def _run_csv(self):
+        nch = int(self.num_channels)
+        tail = b""
+        batch = []
+        last_flush = time.monotonic()
+        while self._running:
+            try:
+                if self._serial is None or not self._serial.is_open:
+                    self._serial = self._open_serial()
+                    tail = b""
+                waiting = self._serial.in_waiting
+                chunk = self._serial.read(waiting if waiting else 1)
+                now = time.monotonic()
+                if chunk:
+                    lines = (tail + chunk).split(b"\n")
+                    tail = lines.pop()
                     for raw_line in lines:
-                        line = raw_line.strip()
-                        if not line:
-                            continue
-                        parts = line.replace(",", " ").split()
-                        if len(parts) < self.num_channels:
+                        parts = raw_line.replace(b",", b" ").split()
+                        if len(parts) < nch:
                             continue
                         try:
-                            vals = [float(parts[i]) for i in range(self.num_channels)]
+                            batch.append([float(x) for x in parts[:nch]])
                         except ValueError:
                             continue
-                        batch.append(vals)
-                        if len(batch) >= self.batch_size:
-                            self.batch_received.emit(np.asarray(batch, dtype=np.float32))
-                            batch = []
-                except Exception as e:
-                    if not self._running:
-                        break
-                    self._close_serial()
-                    partial_line = ""
-                    if self.is_socket_url:
-                        time.sleep(0.3)
-                        continue
-                    self.error_occurred.emit(str(e))
+                else:
+                    time.sleep(0.001)
+                if batch and (len(batch) >= self.batch_size or (now - last_flush) >= self.FLUSH_INTERVAL_S):
+                    self._emit_csv(batch)
+                    batch, last_flush = [], now
+            except Exception as e:
+                if not self._running:
                     break
+                self._close_serial()
+                tail = b""
+                if self.is_socket_url:
+                    time.sleep(0.3)             # the simulator may restart; reconnect quietly
+                    continue
+                self.error_occurred.emit(str(e))
+                break
+        if batch:
+            self._emit_csv(batch)
+
+    def run(self):
+        try:
+            if self.binary:
+                native = NATIVE_USB_INGEST
+                if not (native is not None and "://" not in str(self.port_name) and self._run_binary_native(native)):
+                    self._run_binary_python()
+            else:
+                self._run_csv()
         finally:
-            self._close_serial()
+            self._close_serial(send_stop=True)
 
     def stop(self):
         self._running = False
@@ -419,7 +710,11 @@ class SerialWorker(QThread):
 
 
 class WirelessStreamWorker(QThread):
-    """Receives the UDP EMG+IMU packet stream from a wireless BioWave device."""
+    """Receives the UDP BWIM stream (v2 from firmware 2.x, v1 from older firmware).
+
+    Packets are put back in order by a small reorder buffer; lost packets become NaN rows with the
+    right frame IDs and Valid=0, so a window is never classified across a gap. Payloads are dicts
+    like main.py's. The Rust receive thread is used when the extension is installed."""
     batch_received = pyqtSignal(object)
     error_occurred = pyqtSignal(str)
 
@@ -428,77 +723,107 @@ class WirelessStreamWorker(QThread):
         self.port = int(port)
         self._running = True
         self._sock = None
+        self._ingest = None
         self._fallback_packet_sequence = 0
-        self.stats = WirelessStats()
+        self.assembler = StreamAssembler()
+        self.stats = LinkStats()
 
-    def _decode_frames(self, payload, count):
-        rows, frame_ids, frame_ts, imu_ids, imu_ts = [], [], [], [], []
-        for offset in range(0, count * WIRELESS_FRAME_SIZE, WIRELESS_FRAME_SIZE):
-            frame = payload[offset: offset + WIRELESS_FRAME_SIZE]
-            frame_id, emg_ts, imu_id, imu_ts_value, *frame_fields = struct.unpack(WIRELESS_FRAME_FORMAT, frame)
-            row = [float(v) for v in frame_fields[:WIRELESS_EMG_CHANNELS]]
-            row.extend([float(frame_fields[8]), float(frame_fields[9]), float(frame_fields[10])])
-            rows.append(row)
-            frame_ids.append(frame_id); frame_ts.append(emg_ts)
-            imu_ids.append(imu_id); imu_ts.append(imu_ts_value)
-        return rows, frame_ids, frame_ts, imu_ids, imu_ts
+    def _legacy_payload(self, frames, source):
+        batch = _frames_to_batch(frames)
+        packet_no = int(self._fallback_packet_sequence)
+        self._fallback_packet_sequence += 1
+        return {"batch": batch, "packet_numbers": np.full(batch.shape[0], packet_no, dtype=np.int64), "source": source}
 
-    def _parse_datagram(self, data):
-        if len(data) == WIRELESS_PACKET_SIZE:
-            magic, version, frame_count, frame_size, packet_sequence = struct.unpack(
-                WIFI_PACKET_HEADER_FORMAT, data[:WIFI_PACKET_HEADER_SIZE]
-            )
-            if magic != b"BWIM" or version != 1 or frame_size != WIRELESS_FRAME_SIZE or frame_count != WIRELESS_FRAMES_PER_PACKET:
-                self.stats.invalid_packets += 1
-                return None
-            payload = data[WIFI_PACKET_HEADER_SIZE:]
-            rows, frame_ids, frame_ts, imu_ids, imu_ts = self._decode_frames(payload, WIRELESS_FRAMES_PER_PACKET)
-            batch = np.asarray(rows, dtype=np.float32)
-            packet_numbers = np.full(batch.shape[0], int(packet_sequence), dtype=np.int64)
-            arrival = time.monotonic()
-            return SampleBatch(batch, packet_numbers, np.asarray(frame_ids), np.asarray(frame_ts),
-                               np.asarray(imu_ids), np.asarray(imu_ts), arrival,
-                               gap_before=self.stats.observe(packet_sequence, arrival))
-
-        if len(data) == (WIRELESS_FRAME_SIZE * WIRELESS_FRAMES_PER_PACKET):
-            rows, frame_ids, frame_ts, imu_ids, imu_ts = self._decode_frames(data, WIRELESS_FRAMES_PER_PACKET)
-            batch = np.asarray(rows, dtype=np.float32)
-            packet_no = int(self._fallback_packet_sequence)
-            self._fallback_packet_sequence += 1
-            packet_numbers = np.full(batch.shape[0], packet_no, dtype=np.int64)
-            return SampleBatch(batch, packet_numbers, np.asarray(frame_ids), np.asarray(frame_ts),
-                               np.asarray(imu_ids), np.asarray(imu_ts), time.monotonic())
-
-        if len(data) == WIRELESS_FRAME_SIZE:
-            rows, frame_ids, frame_ts, imu_ids, imu_ts = self._decode_frames(data, 1)
-            batch = np.asarray(rows, dtype=np.float32)
-            packet_no = int(self._fallback_packet_sequence)
-            self._fallback_packet_sequence += 1
-            packet_numbers = np.full(batch.shape[0], packet_no, dtype=np.int64)
-            return SampleBatch(batch, packet_numbers, np.asarray(frame_ids), np.asarray(frame_ts),
-                               np.asarray(imu_ids), np.asarray(imu_ts), time.monotonic())
-
-        return None
+    def _handle_datagram(self, data, arrival):
+        """Returns (segments, legacy_payload)."""
+        pkt = parse_bwim_packet(data)
+        if pkt is not None:
+            return self.assembler.push(pkt, arrival), None
+        size = len(data)
+        if size in (WIRELESS_FRAME_SIZE * WIRELESS_FRAMES_PER_PACKET, WIRELESS_FRAME_SIZE):
+            frames = np.frombuffer(data, dtype=FRAME_DTYPE_V1, count=size // WIRELESS_FRAME_SIZE)
+            return [], self._legacy_payload(frames, "wireless_legacy")
+        self.stats.invalid_packets += 1
+        return [], None
 
     def run(self):
+        if NATIVE_INGEST is not None and self._run_native(NATIVE_INGEST):
+            return
+        self._run_python()
+
+    def _run_native(self, native):
+        try:
+            ing = native.Ingest.udp(self.port, time.monotonic(), recv_buffer=UDP_RECV_BUFFER_BYTES,
+                                    emit_interval=STREAM_EMIT_INTERVAL_S)
+        except Exception:
+            LOG.exception("Rust UDP receiver unavailable; using Python")
+            return False
+        self._ingest = ing
+
+        def handle(items):
+            for item in items:
+                if isinstance(item, dict):
+                    self.batch_received.emit(item)
+                elif item[0] == "raw":
+                    _segments, legacy = self._handle_datagram(item[1], item[2])
+                    if legacy is not None:
+                        self.batch_received.emit(legacy)
+                elif item[0] == "error":
+                    LOG.warning("%s", item[1])
+
+        try:
+            while self._running and ing.running:
+                handle(ing.poll(0.05))
+                self.stats.update(ing.stats().get("assembler"), time.monotonic())
+            ing.stop()
+            handle(ing.poll(0))
+        except Exception as exc:
+            if self._running:
+                self.error_occurred.emit(f"Wireless stream error: {exc}")
+        finally:
+            ing.stop()
+            self._ingest = None
+        return True
+
+    def _run_python(self):
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._sock.bind(("0.0.0.0", self.port))
-        self._sock.settimeout(1.0)
+        try:
+            self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, UDP_RECV_BUFFER_BYTES)
+        except OSError:
+            pass
+        try:
+            self._sock.bind(("0.0.0.0", self.port))
+        except OSError as exc:
+            self.error_occurred.emit(f"Cannot listen on UDP port {self.port}: {exc}")
+            return
+        self._sock.settimeout(0.02)
+        pending, last_emit = [], time.monotonic()
         try:
             while self._running:
                 try:
                     data, _addr = self._sock.recvfrom(2048)
                 except socket.timeout:
-                    continue
+                    data = None
                 except OSError:
                     break
-                payload = self._parse_datagram(data)
-                if payload is None:
-                    continue
-                batch = np.asarray(payload.samples, dtype=np.float32)
-                if batch.size > 0:
-                    self.batch_received.emit(payload)
+                now = time.monotonic()
+                if data is not None:
+                    segments, legacy = self._handle_datagram(data, now)
+                    pending.extend(segments)
+                    if legacy is not None:
+                        if pending:
+                            self.batch_received.emit(segments_to_payload(pending, now, "wireless"))
+                            pending = []
+                        self.batch_received.emit(legacy)
+                pending.extend(self.assembler.poll(now))
+                if pending and (data is None or (now - last_emit) >= STREAM_EMIT_INTERVAL_S):
+                    self.batch_received.emit(segments_to_payload(pending, now, "wireless"))
+                    self.stats.update(self.assembler.stats(), now)
+                    pending, last_emit = [], now
+            pending.extend(self.assembler.flush())
+            if pending:
+                self.batch_received.emit(segments_to_payload(pending, time.monotonic(), "wireless"))
         except Exception as exc:
             if self._running:
                 self.error_occurred.emit(f"Wireless stream error: {exc}")
@@ -517,11 +842,35 @@ class WirelessStreamWorker(QThread):
                 self._sock.close()
         except Exception:
             pass
-        self.wait()
+        self.wait(2000)
+
+
+class KeepaliveWorker(QThread):
+    """Sends the signed PING every 2 s off the GUI thread (a lost reply would otherwise freeze the UI)."""
+    ping_result = pyqtSignal(bool, str)
+
+    def __init__(self, device_ip, access_key, interval_s=KEEPALIVE_INTERVAL_MS / 1000.0):
+        super().__init__()
+        self.device_ip, self.access_key, self.interval_s = device_ip, access_key, float(interval_s)
+        self._stop = threading.Event()
+
+    def run(self):
+        while not self._stop.wait(self.interval_s):
+            try:
+                ControlProtocol.ping(self.device_ip, self.access_key)
+                self.ping_result.emit(True, "")
+            except Exception as exc:
+                if self._stop.is_set():
+                    break
+                self.ping_result.emit(False, str(exc))
+
+    def stop(self):
+        self._stop.set()
+        self.wait(5000)
 
 
 class InferenceWorker(QThread):
-    """Extracts features and runs the pretrained Random Forest prediction."""
+    """Runs the loaded model on the newest window (features + classifier, or the raw window for a 1D CNN)."""
     # label, confidence (None if unavailable), top-1/top-2 margin, inference ms
     prediction_ready = pyqtSignal(str, object, object, float)
     inference_error = pyqtSignal(str)
@@ -529,28 +878,40 @@ class InferenceWorker(QThread):
     def __init__(self, sample_rate):
         super().__init__()
         self.sample_rate = int(sample_rate)
-        self.model = None
-        self.class_names = []
+        self.runner = None
         self._window = None
         self._running = True
         self._lock = threading.Lock()
         self._event = threading.Event()
 
-    def load_model(self, model, class_names, sample_rate=None):
+    @property
+    def model(self):
+        return self.runner
+
+    def load_runner(self, runner):
+        """Use a model_runtime.LoadedModel (any engine)."""
         with self._lock:
-            self.model = model
-            self.class_names = [str(x) for x in list(class_names or [])]
-            if sample_rate is not None:
-                self.sample_rate = int(max(1, sample_rate))
+            self.runner = runner
             self._window = None
         self._event.clear()
 
+    def load_model(self, model, class_names, sample_rate=None, input_kind="features"):
+        """Use an in-memory scikit-learn / PyTorch model (kept for older callers and the parity tests)."""
+        names = [str(x) for x in list(class_names or [])]
+        model_classes = list(getattr(model, "classes_", []))
+        runner = LoadedModel(
+            path="", engine="scikit-learn", model_name=type(model).__name__, class_names=names,
+            input_kind=input_kind, input_channels=0, window_samples=100, stride_samples=100,
+            sample_rate=float(sample_rate or self.sample_rate), preprocessing_version="",
+            has_confidence=hasattr(model, "predict_proba"),
+            _predict_proba=model.predict_proba if hasattr(model, "predict_proba") else None,
+            _predict_label=None if hasattr(model, "predict_proba") else model.predict,
+            _index_map=class_index_map(model_classes, names) if model_classes else [],
+            _model_classes=model_classes)
+        self.load_runner(runner)
+
     def clear_model(self):
-        with self._lock:
-            self.model = None
-            self.class_names = []
-            self._window = None
-        self._event.clear()
+        self.load_runner(None)
 
     def submit_window(self, window):
         with self._lock:
@@ -565,60 +926,15 @@ class InferenceWorker(QThread):
             if not self._event.is_set():
                 continue
             self._event.clear()
-
             with self._lock:
-                win = self._window
-                model = self.model
-                classes = list(self.class_names)
+                win, runner = self._window, self.runner
                 self._window = None
-
-            if win is None or model is None or not HAS_RF_FEATURES:
+            if win is None or runner is None:
                 continue
-
             try:
                 started = time.monotonic()
-                feats = extract_window_features(win, sample_rate=self.sample_rate).reshape(1, -1)
-                pred_label = "N/A"
-                conf = None
-                margin = None
-
-                if hasattr(model, "predict_proba"):
-                    proba = model.predict_proba(feats)[0]
-                    confidences = np.zeros(len(classes), dtype=np.float32)
-                    model_classes = list(getattr(model, "classes_", []))
-                    if len(model_classes) == len(proba) and len(classes) > 0:
-                        for i, cls_id in enumerate(model_classes):
-                            idx = -1
-                            try:
-                                idx = int(cls_id)
-                            except Exception:
-                                cls_text = str(cls_id)
-                                if cls_text in classes:
-                                    idx = classes.index(cls_text)
-                            if 0 <= idx < len(confidences):
-                                confidences[idx] = float(proba[i])
-                        pred_idx = int(np.argmax(confidences)) if np.max(confidences) > 0 else int(np.argmax(proba))
-                        pred_label = classes[pred_idx] if 0 <= pred_idx < len(classes) else str(model_classes[int(np.argmax(proba))])
-                        conf = float(np.max(confidences)) if np.max(confidences) > 0 else float(np.max(proba))
-                        sorted_p = np.sort(proba)
-                        margin = float(sorted_p[-1] - sorted_p[-2]) if len(sorted_p) > 1 else float(sorted_p[-1])
-                    else:
-                        pred_idx = int(np.argmax(proba))
-                        pred_label = classes[pred_idx] if 0 <= pred_idx < len(classes) else str(pred_idx)
-                        conf = float(proba[pred_idx])
-                        sorted_p = np.sort(proba)
-                        margin = float(sorted_p[-1] - sorted_p[-2]) if len(sorted_p) > 1 else float(sorted_p[-1])
-                else:
-                    pred_raw = model.predict(feats)[0]
-                    if isinstance(pred_raw, (int, np.integer)) and 0 <= int(pred_raw) < len(classes):
-                        pred_label = classes[int(pred_raw)]
-                    else:
-                        pred_label = str(pred_raw)
-                    # A classifier without probabilities does not provide a confidence.
-                    # Safety gating consequently holds it in UNKNOWN rather than inventing 100%.
-                    conf = None
-
-                self.prediction_ready.emit(pred_label, conf, margin, (time.monotonic() - started) * 1000.0)
+                label, conf, margin = runner.predict(win)
+                self.prediction_ready.emit(str(label), conf, margin, (time.monotonic() - started) * 1000.0)
             except Exception as e:
                 LOG.exception("Inference error")
                 self.inference_error.emit(str(e))
@@ -627,7 +943,6 @@ class InferenceWorker(QThread):
         self._running = False
         self._event.set()
         self.wait()
-
 
 # ================================ DIALOGS ==================================
 
@@ -787,13 +1102,17 @@ class MouseControllerApp(QMainWindow):
         self.is_connected = False
         self.current_device = None
         self.discovered_devices = []
-        self.wireless_access_key = DEFAULT_DEVICE_ACCESS_KEY
+        # The same gitignored code/device_secret.json as main.py; the field below can override it.
+        self.wireless_access_key = load_device_access_key()
+        self.keepalive_worker = None
         self.num_channels = DEFAULT_WIRED_CHANNELS
         self.emg_channel_count = DEFAULT_WIRED_CHANNELS
 
         # --- model state ---
         self.model_loaded = False
+        self.loaded_model = None           # model_runtime.LoadedModel
         self.rf_model_path = ""
+        self.rf_input_kind = "features"
         self.rf_class_names = []
         self.rf_window_samples = 100
         self.rf_stride_samples = 25
@@ -810,9 +1129,6 @@ class MouseControllerApp(QMainWindow):
         self.calibration_dialog = None
         self.calibration_timer = QTimer(self)
         self.calibration_timer.timeout.connect(self.on_calibration_tick)
-        self.keepalive_timer = QTimer(self)
-        self.keepalive_timer.timeout.connect(self.send_wireless_keepalive)
-        self.keepalive_timer.start(KEEPALIVE_INTERVAL_MS)
         self.keepalive_failures = 0
         self.cal_rest_seconds = CAL_REST_MS // 1000
         self.cal_flex_seconds = CAL_FLEX_MS // 1000
@@ -825,6 +1141,7 @@ class MouseControllerApp(QMainWindow):
         self.flex_capture = []
         self.baseline_offsets = np.zeros(1, dtype=np.float32)
         self.calibration_profile = None
+        self.calibrated_channels = 0       # EMG channels the calibration (and signal check) covers
         self.preprocessor = None
 
         # --- streaming buffer state ---
@@ -901,14 +1218,21 @@ class MouseControllerApp(QMainWindow):
 
         # Model
         grp_model = QGroupBox("Load Pretrained Model")
-        model_layout = QHBoxLayout(grp_model)
-        model_layout.addWidget(QLabel("RF Model:"))
+        model_outer = QVBoxLayout(grp_model)
+        model_layout = QHBoxLayout()
+        model_layout.addWidget(QLabel("Model:"))
         self.txt_model_path = QLineEdit()
         self.txt_model_path.setReadOnly(True)
+        self.txt_model_path.setPlaceholderText(".joblib, .bwmodel.json or .onnx from trained_model/")
         model_layout.addWidget(self.txt_model_path, 1)
-        btn_browse = QPushButton("Browse .joblib")
+        btn_browse = QPushButton("Browse...")
         btn_browse.clicked.connect(self.browse_model)
         model_layout.addWidget(btn_browse)
+        model_outer.addLayout(model_layout)
+        self.lbl_model_info = QLabel("No model loaded.")
+        self.lbl_model_info.setWordWrap(True)
+        self.lbl_model_info.setStyleSheet("color: #A9C2CF;")
+        model_outer.addWidget(self.lbl_model_info)
         left_col.addWidget(grp_model)
 
         # Calibration
@@ -1092,11 +1416,21 @@ class MouseControllerApp(QMainWindow):
         port_row.addWidget(btn_refresh)
         layout.addLayout(port_row)
 
+        fmt_row = QHBoxLayout()
+        fmt_row.addWidget(QLabel("Stream:"))
+        self.combo_wired_format = QComboBox()
+        self.combo_wired_format.addItem("Binary BWIM v2 (armband firmware 2.x, 8 EMG + 3 IMU)", "binary")
+        self.combo_wired_format.addItem("CSV text (simulator / USBSTARTCSV)", "csv")
+        self.combo_wired_format.currentIndexChanged.connect(self._sync_wired_format)
+        fmt_row.addWidget(self.combo_wired_format, 1)
+        layout.addLayout(fmt_row)
+
         chan_row = QHBoxLayout()
-        chan_row.addWidget(QLabel("EMG Channels:"))
+        chan_row.addWidget(QLabel("CSV channels:"))
         self.spin_wired_channels = QSpinBox()
-        self.spin_wired_channels.setRange(2, 9)
+        self.spin_wired_channels.setRange(2, 11)
         self.spin_wired_channels.setValue(DEFAULT_WIRED_CHANNELS)
+        self.spin_wired_channels.setToolTip("Columns per CSV line (EMG first). The binary stream is always 8 EMG + 3 IMU.")
         chan_row.addWidget(self.spin_wired_channels)
         chan_row.addStretch()
         layout.addLayout(chan_row)
@@ -1105,8 +1439,26 @@ class MouseControllerApp(QMainWindow):
         self.btn_wired_connect.clicked.connect(self.toggle_wired_connection)
         layout.addWidget(self.btn_wired_connect)
 
+        self.combo_ports.currentIndexChanged.connect(self._auto_wired_format)
         self.refresh_wired_ports()
+        self._auto_wired_format()
         return w
+
+    def _selected_wired_port(self):
+        port = self.combo_ports.currentData()
+        if not port:
+            text = self.combo_ports.currentText()
+            port = text.split()[0] if text else ""
+        return str(port or "")
+
+    def _auto_wired_format(self, *_):
+        """The simulator speaks CSV; a real armband port defaults to the binary stream."""
+        is_sim = self._selected_wired_port().lower().startswith("socket://")
+        self.combo_wired_format.setCurrentIndex(self.combo_wired_format.findData("csv" if is_sim else "binary"))
+        self._sync_wired_format()
+
+    def _sync_wired_format(self, *_):
+        self.spin_wired_channels.setEnabled(self.combo_wired_format.currentData() == "csv")
 
     def build_wireless_tab_widget(self):
         w = QWidget()
@@ -1116,6 +1468,7 @@ class MouseControllerApp(QMainWindow):
         key_row.addWidget(QLabel("Access Key:"))
         self.txt_access_key = QLineEdit(self.wireless_access_key)
         self.txt_access_key.setEchoMode(QLineEdit.Password)
+        self.txt_access_key.setPlaceholderText("from code/device_secret.json, or type it")
         key_row.addWidget(self.txt_access_key, 1)
         layout.addLayout(key_row)
 
@@ -1158,30 +1511,40 @@ class MouseControllerApp(QMainWindow):
             self.connect_wired()
 
     def connect_wired(self):
-        port = self.combo_ports.currentData()
-        if not port:
-            text = self.combo_ports.currentText()
-            port = text.split()[0] if text else ""
+        port = self._selected_wired_port()
         if not port:
             QMessageBox.warning(self, "No Port", "Please select a valid serial port.")
             return
 
-        self.num_channels = int(self.spin_wired_channels.value())
-        self.emg_channel_count = self.num_channels
+        binary = self.combo_wired_format.currentData() == "binary"
+        if binary:
+            self.num_channels = WIRELESS_TOTAL_CHANNELS
+            self.emg_channel_count = WIRELESS_EMG_CHANNELS
+        else:
+            self.num_channels = int(self.spin_wired_channels.value())
+            self.emg_channel_count = min(self.num_channels, WIRELESS_EMG_CHANNELS)
         self._reset_stream_state()
 
-        self.serial_worker = SerialWorker(port, DEFAULT_BAUD_RATE, self.num_channels, batch_size=25)
+        self.serial_worker = SerialWorker(port, DEFAULT_BAUD_RATE, self.num_channels, batch_size=25, binary=binary)
         self.serial_worker.batch_received.connect(self.on_stream_batch)
         self.serial_worker.error_occurred.connect(self.on_stream_error)
+        self.serial_worker.device_info_received.connect(self.on_serial_device_info)
         self.serial_worker.start()
 
         self.connection_medium = "wired"
         self.is_connected = True
         self.btn_wired_connect.setText("Disconnect")
         self.btn_wireless_connect.setEnabled(False)
-        self.lbl_conn_status.setText(f"Status: Connected (wired, {self.num_channels} ch)")
+        kind = "binary, 8 EMG + 3 IMU" if binary else f"CSV, {self.num_channels} ch"
+        self.lbl_conn_status.setText(f"Status: Connected (wired, {kind})")
         self.lbl_conn_status.setStyleSheet("color: #3B9797;")
         self.check_ready_state()
+
+    def on_serial_device_info(self, info):
+        rate = f", {info.sample_rate_hz:g} Hz" if info.sample_rate_hz else ""
+        self.lbl_conn_status.setText(f"Status: Connected (wired, {info.device_name}, FW {info.firmware}{rate})")
+        if info.sample_rate_hz and abs(info.sample_rate_hz - SAMPLE_RATE) > 0.01:
+            QMessageBox.warning(self, "Sampling Rate", f"The device samples at {info.sample_rate_hz:g} Hz; this app expects {SAMPLE_RATE} Hz.")
 
     # ------------------------------------------------------------ wireless
     def discover_wireless_devices(self):
@@ -1201,8 +1564,9 @@ class MouseControllerApp(QMainWindow):
         device = self.combo_devices.currentData()
         if not isinstance(device, DeviceInfo):
             return
+        rate = f" | {device.sample_rate_hz:g} Hz" if device.sample_rate_hz else ""
         self.lbl_device_info.setText(
-            f"{device.device_name} | IP={device.ip} | Mode={device.wifi_mode} | FW={device.firmware} | IMU ready={device.imu_ready}"
+            f"{device.device_name} | IP={device.ip} | Mode={device.wifi_mode} | FW={device.firmware} | IMU ready={device.imu_ready}{rate}"
         )
 
     def open_provision_dialog(self):
@@ -1221,8 +1585,9 @@ class MouseControllerApp(QMainWindow):
             QMessageBox.warning(self, "No Device", "Discover and select a wireless device first.")
             return
         access_key = self.txt_access_key.text().strip()
-        if not access_key:
-            QMessageBox.warning(self, "Missing Access Key", "Enter the device access key before connecting.")
+        problem = access_key_problem(access_key)
+        if problem:
+            QMessageBox.warning(self, "Access Key", problem)
             return
         self.wireless_access_key = access_key
 
@@ -1238,6 +1603,9 @@ class MouseControllerApp(QMainWindow):
 
             client_ip = get_local_ip_for_target(device.ip)
             ControlProtocol.start_stream(device.ip, self.wireless_access_key, client_ip, WIFI_STREAM_PORT)
+            self.keepalive_worker = KeepaliveWorker(device.ip, self.wireless_access_key)
+            self.keepalive_worker.ping_result.connect(self.on_keepalive_result)
+            self.keepalive_worker.start()
 
             self.current_device = device
             self.connection_medium = "wireless"
@@ -1255,22 +1623,22 @@ class MouseControllerApp(QMainWindow):
             QMessageBox.critical(self, "Wireless Connection Error", str(exc))
 
     # ------------------------------------------------------------ keepalive
-    def send_wireless_keepalive(self):
-        """Ping the wireless device periodically so its firmware doesn't
-        time out the stream. Mirrors the main app's watchdog behaviour."""
+    def on_keepalive_result(self, ok, message):
+        """PING replies from KeepaliveWorker; the firmware stops streaming after 15 s without one."""
         if not self.is_connected or self.connection_medium != "wireless":
             return
-        if self.current_device is None or not self.wireless_access_key:
-            return
-        try:
-            ControlProtocol.ping(self.current_device.ip, self.wireless_access_key)
+        if ok:
+            if self.keepalive_failures >= KEEPALIVE_MAX_FAILURES and self.current_device is not None:
+                self.lbl_conn_status.setText(f"Status: Connected (wireless, {self.current_device.summary})")
+                self.lbl_conn_status.setStyleSheet("color: #3B9797;")
             self.keepalive_failures = 0
-        except Exception:
-            self.keepalive_failures += 1
-            if self.keepalive_failures >= KEEPALIVE_MAX_FAILURES:
-                self.lbl_conn_status.setText("Status: Wireless keepalive lost")
-                self.lbl_conn_status.setStyleSheet("color: #f57c00;")
-                self.disable_mouse_control("Wireless connection lost")
+            return
+        self.keepalive_failures += 1
+        LOG.warning("Keepalive failed (%d): %s", self.keepalive_failures, message)
+        if self.keepalive_failures >= KEEPALIVE_MAX_FAILURES:
+            self.lbl_conn_status.setText("Status: Wireless keepalive lost")
+            self.lbl_conn_status.setStyleSheet("color: #f57c00;")
+            self.disable_mouse_control("Wireless connection lost")
 
     def on_stream_error(self, message):
         LOG.error("Stream error: %s", message)
@@ -1280,6 +1648,9 @@ class MouseControllerApp(QMainWindow):
     # ------------------------------------------------------------- shared
     def disconnect_stream(self):
         self.stop_calibration_if_running()
+        if self.keepalive_worker is not None:
+            self.keepalive_worker.stop()
+            self.keepalive_worker = None
         if self.connection_medium == "wireless" and self.current_device is not None and self.wireless_access_key:
             try:
                 ControlProtocol.stop_stream(self.current_device.ip, self.wireless_access_key)
@@ -1299,6 +1670,7 @@ class MouseControllerApp(QMainWindow):
         self.is_calibrated = False
         self.preprocessor = None
         self.calibration_profile = None
+        self.calibrated_channels = 0
         self.disable_mouse_control("Disconnected")
         self.current_device = None
         self.connection_medium = ""
@@ -1328,46 +1700,70 @@ class MouseControllerApp(QMainWindow):
 
     # ------------------------------------------------------------- model
     def browse_model(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select RF Model", "", "Joblib Files (*.joblib)")
-        if not path:
-            return
+        start = os.path.join(os.path.dirname(_CODE_DIR), "trained_model")
+        path, _ = QFileDialog.getOpenFileName(self, "Select Model", start if os.path.isdir(start) else "", MODEL_FILE_FILTER)
+        if path:
+            self.load_model_path(path)
+
+    def load_model_path(self, path):
+        """Load a .joblib, .bwmodel.json or .onnx model (see features_ml/model_runtime.py). Returns True on success."""
         try:
-            artifact = joblib.load(path)
-            model = artifact["model"]
-            class_names = list(artifact.get("class_names", artifact.get("classes", [])))
-            if not class_names and hasattr(model, "classes_"):
-                class_names = [str(x) for x in list(getattr(model, "classes_", []))]
-
-            self.rf_window_samples = int(max(8, artifact.get("window_samples", 100)))
-            self.rf_stride_samples = int(max(1, artifact.get("stride_samples", self.rf_window_samples)))
-            self.rf_model_input_channels = int(max(1, artifact.get("input_channels", self.emg_channel_count or DEFAULT_WIRED_CHANNELS)))
-            self.rf_model_sample_rate = int(artifact.get("sample_rate", SAMPLE_RATE))
-            self.rf_class_names = [str(x) for x in class_names]
-            self.rf_model_path = path
-            # A trained model's "input_channels" is the total column count it was
-            # trained on (EMG + IMU for wireless sessions - e.g. 8 EMG + 3 IMU = 11),
-            # not the EMG-only count. Compare against num_channels (everything the
-            # current connection actually supplies), matching how the trainer and the
-            # real-time window slicing both work - not emg_channel_count, which would
-            # make every wirelessly-trained model permanently "incompatible".
-            compatibility = validate_model_artifact(artifact, SAMPLE_RATE, self.num_channels)
-            self.rf_preprocessing_version = compatibility.preprocessing_version
-            self.model_compatible = compatibility.compatible
-            self.model_compatibility_message = "\n".join(compatibility.errors + compatibility.warnings) or "Model compatibility verified."
-            self.model_expected_feature_count = getattr(model, "n_features_in_", None)
-            if not compatibility.compatible:
-                raise ValueError("Model is incompatible:\n" + "\n".join(compatibility.errors))
-
-            self.inference_worker.load_model(model, self.rf_class_names, sample_rate=self.rf_model_sample_rate)
-            self.txt_model_path.setText(path)
-            self.build_mapping_ui(self.rf_class_names)
-
-            self.model_loaded = True
-            if compatibility.warnings:
-                QMessageBox.warning(self, "Model Compatibility Warning", "\n".join(compatibility.warnings))
-            self.check_ready_state()
+            model = load_model_file(path)
         except Exception as e:
             QMessageBox.critical(self, "Load Error", f"Failed to load model:\n{e}")
+            return False
+        self.loaded_model = model
+        self.rf_window_samples = model.window_samples
+        self.rf_stride_samples = model.stride_samples
+        self.rf_model_input_channels = int(max(1, model.input_channels))
+        self.rf_model_sample_rate = int(model.sample_rate)
+        self.rf_class_names = list(model.class_names)
+        self.rf_model_path = path
+        self.rf_input_kind = model.input_kind
+        self.rf_preprocessing_version = model.preprocessing_version
+        self.model_expected_feature_count = model.feature_count or None
+        self.inference_worker.load_runner(model)
+        self.txt_model_path.setText(path)
+        self.build_mapping_ui(self.rf_class_names)
+        self.model_loaded = True
+        # A calibration covers the EMG channels the model reads; a model that reads more needs a new one.
+        if self.is_calibrated and self.calibrated_channels != self.model_emg_channels():
+            self.is_calibrated = False
+            self.preprocessor = None
+            self.disable_mouse_control("Model changed: calibrate again")
+        self.refresh_model_compatibility()
+        if self.model_compatible and self.loaded_model.warnings:
+            LOG.info("Model notes: %s", "; ".join(self.loaded_model.warnings))
+        self.check_ready_state()
+        if not self.model_compatible and self.is_connected:
+            QMessageBox.warning(self, "Model Not Usable With This Connection", self.model_compatibility_message)
+        return True
+
+    def model_emg_channels(self):
+        """EMG channels the loaded model reads (the rest of its input, if any, are IMU columns)."""
+        emg = int(self.emg_channel_count or 0)
+        if self.loaded_model is None:
+            return emg
+        return int(max(1, min(self.rf_model_input_channels, emg or self.rf_model_input_channels)))
+
+    def refresh_model_compatibility(self):
+        if self.loaded_model is None:
+            self.model_compatible = False
+            self.model_compatibility_message = "No model loaded."
+            return
+        acquisition = self.num_channels if self.is_connected else 0
+        emg = self.emg_channel_count if self.is_connected else 0
+        errors, warnings = check_compatibility(self.loaded_model, acquisition_channels=acquisition,
+                                               emg_channels=emg, acquisition_rate=SAMPLE_RATE)
+        self.model_compatible = not errors
+        self.model_compatibility_message = "\n".join(errors) if errors else ("\n".join(warnings) or "Model compatible.")
+        info = self.loaded_model.summary
+        if errors:
+            info += "\nNot usable: " + " ".join(errors)
+        elif warnings:
+            info += "\n" + " ".join(warnings)
+        self.lbl_model_info.setText(info)
+        self.lbl_model_info.setStyleSheet("color: #f57c00;" if errors else "color: #A9C2CF;")
 
     def build_mapping_ui(self, class_names):
         while self.map_form.count():
@@ -1410,17 +1806,9 @@ class MouseControllerApp(QMainWindow):
         self.class_action_map[cls] = action
 
     def check_ready_state(self):
-        # Recheck when a connection changes the real acquisition channel count.
-        # num_channels (not emg_channel_count) matches what the model was trained
-        # on - see the comment in browse_model().
+        # Re-check when a connection changes what the stream supplies (CSV channels, or 8 EMG + 3 IMU).
         if self.model_loaded:
-            expected = self.model_expected_feature_count
-            if expected is not None and expected != expected_feature_count(self.num_channels):
-                self.model_compatible = False
-                self.model_compatibility_message = "Feature count does not match the connected device's channel count."
-            elif expected is not None:
-                self.model_compatible = True
-                self.model_compatibility_message = "Model feature count matches the connected device's channels."
+            self.refresh_model_compatibility()
         ready = self.model_loaded and self.is_connected and self.model_compatible
         self.btn_calibrate.setEnabled(ready and not self.calibration_active)
         control_ready = ready and self.is_calibrated
@@ -1430,7 +1818,7 @@ class MouseControllerApp(QMainWindow):
         if ready and not self.is_calibrated:
             self.lbl_cal_status.setText("Ready to calibrate. Click Calibrate and follow the prompts.")
         elif not ready:
-            self.lbl_cal_status.setText(self.model_compatibility_message if self.model_loaded and not self.model_compatible else "Connect and load a model to calibrate.")
+            self.lbl_cal_status.setText(self.model_compatibility_message if self.model_loaded and self.is_connected and not self.model_compatible else "Connect and load a model to calibrate.")
 
     # ---------------------------------------------------------- calibration
     def start_calibration_sequence(self):
@@ -1504,8 +1892,10 @@ class MouseControllerApp(QMainWindow):
         rest = np.vstack(self.rest_capture).astype(np.float32)  # (samples, channels)
         flex = np.vstack(self.flex_capture).astype(np.float32)
         emg_count = int(min(self.emg_channel_count, rest.shape[1]))
+        # Electrodes the model does not read (e.g. channels 5-8 for a 4-channel model) must not block it.
+        cal_count = int(min(self.model_emg_channels(), emg_count))
         try:
-            self.calibration_profile = compute_calibration(rest[:, :emg_count], flex[:, :emg_count])
+            self.calibration_profile = compute_calibration(rest[:, :cal_count], flex[:, :cal_count])
         except ValueError as exc:
             self.lbl_cal_status.setText(f"Calibration failed: {exc}")
             self.check_ready_state()
@@ -1519,6 +1909,7 @@ class MouseControllerApp(QMainWindow):
         self.baseline_offsets = np.zeros(self.num_channels, dtype=np.float32)
         if emg_count > 0:
             self.baseline_offsets[:emg_count] = np.median(rest[:, :emg_count], axis=0).astype(np.float32)
+        self.calibrated_channels = cal_count
 
         with self._buffer_lock:
             if self.sample_ring is not None:
@@ -1540,7 +1931,7 @@ class MouseControllerApp(QMainWindow):
         self.preprocessor = None
         if self.rf_preprocessing_version == PREPROCESSING_VERSION:
             cfg = PreprocessingConfig(sample_rate=SAMPLE_RATE)
-            self.preprocessor = RealTimePreprocessor(emg_count, cfg, self.calibration_profile)
+            self.preprocessor = RealTimePreprocessor(cal_count, cfg, self.calibration_profile)
         self.is_calibrated = True
 
         summary = (
@@ -1592,22 +1983,47 @@ class MouseControllerApp(QMainWindow):
         adjusted[:emg_count, :] = adjusted[:emg_count, :] - self.baseline_offsets[:emg_count, np.newaxis]
         return adjusted
 
-    def on_stream_batch(self, batch):
-        metadata = batch if isinstance(batch, SampleBatch) else None
-        batch = np.asarray(metadata.samples if metadata is not None else batch, dtype=np.float32)
-        if batch.ndim != 2 or batch.shape[1] != self.num_channels or self.sample_ring is None:
-            return
+    @staticmethod
+    def _unpack_stream_payload(payload):
+        """(samples with gap rows removed, missing packets before them, arrival time).
 
-        self.last_batch_received_monotonic = metadata.host_received_monotonic if metadata else time.monotonic()
-        if metadata and metadata.gap_before:
+        Receivers send dicts (main.py format: NaN gap rows with valid == 0, packet_gap, gap_frames);
+        SampleBatch and plain arrays are still accepted."""
+        if isinstance(payload, dict):
+            batch = np.asarray(payload.get("batch", []), dtype=np.float32)
+            gap = int(payload.get("packet_gap") or 0)
+            gap_frames = int(payload.get("gap_frames") or 0)
+            if gap_frames > 0:
+                gap = max(gap, -(-gap_frames // WIRELESS_FRAMES_PER_PACKET))
+            if payload.get("restart"):
+                gap = max(gap, 1)
+            valid = payload.get("valid")
+            if valid is not None and batch.ndim == 2 and len(valid) == batch.shape[0] and not np.all(valid):
+                batch = batch[np.asarray(valid, dtype=bool)]
+            arrival = payload.get("host_received_monotonic") or time.monotonic()
+            return batch, gap, float(arrival)
+        if isinstance(payload, SampleBatch):
+            return np.asarray(payload.samples, dtype=np.float32), int(payload.gap_before or 0), payload.host_received_monotonic
+        return np.asarray(payload, dtype=np.float32), 0, time.monotonic()
+
+    def on_stream_batch(self, payload):
+        batch, gap, arrival = self._unpack_stream_payload(payload)
+        if self.sample_ring is None or batch.ndim != 2:
+            return
+        self.last_batch_received_monotonic = arrival
+        if gap:
             # No synthetic EMG is inserted.  Resetting the valid count forces a
             # fully observed window after any gap; large gaps additionally block
             # control immediately until a clean window has accumulated.
             self.rf_valid_sample_count = 0
             self.rf_samples_since_submit = 0
-            if metadata.gap_before > MAX_INFERENCE_PACKET_GAP:
+            with self._buffer_lock:
+                self.sample_ring.reset()
+            if gap > MAX_INFERENCE_PACKET_GAP:
                 self.stream_invalid_until = time.monotonic() + (self.rf_window_samples / SAMPLE_RATE)
-            LOG.warning("UDP gap: %d packet(s); inference window invalidated", metadata.gap_before)
+            LOG.warning("Stream gap: %d packet(s); inference window invalidated", gap)
+        if batch.shape[0] == 0 or batch.shape[1] != self.num_channels:
+            return
 
         if self.calibration_active:
             if self.current_phase_key == "rest":
@@ -1620,10 +2036,13 @@ class MouseControllerApp(QMainWindow):
             return
 
         raw_T = batch.T  # (channels, samples)
-        if self.preprocessor is not None:
-            processed_emg = self.preprocessor.process(batch[:, :self.emg_channel_count]).T
+        cal = int(self.calibrated_channels)
+        if self.preprocessor is not None and cal > 0:
+            processed_emg = self.preprocessor.process(batch[:, :cal]).T
             centered = raw_T.copy()
-            centered[:self.emg_channel_count] = processed_emg
+            centered[:cal] = processed_emg
+        elif self.rf_preprocessing_version == RAW_ADC_PREPROCESSING:
+            centered = np.ascontiguousarray(raw_T, dtype=np.float32)       # the model was trained on raw ADC counts
         else:
             centered = self.apply_baseline(raw_T)
         num_new = centered.shape[1]
@@ -1631,7 +2050,7 @@ class MouseControllerApp(QMainWindow):
         ring_started = time.perf_counter_ns()
         with self._buffer_lock:
             # One write per sample batch; no O(WINDOW_SIZE) shift/copy.
-            self.sample_ring.append(centered.T, discontinuity=bool(metadata and metadata.gap_before))
+            self.sample_ring.append(centered.T, discontinuity=False)
         self.pipeline_profiler.record_ns("buffer_append", ring_started)
         self.rf_valid_sample_count = self.sample_ring.sample_count
         self.rf_samples_since_submit += num_new
@@ -1643,9 +2062,14 @@ class MouseControllerApp(QMainWindow):
             self.rf_samples_since_submit = 0
             with self._buffer_lock:
                 # A single final chronological copy is required by sklearn/FFT.
-                win = self.sample_ring.latest(self.rf_window_samples)[:, :model_ch]
-            quality_profile = self.calibration_profile
-            quality = assess_signal_quality(win, quality_profile) if quality_profile is not None else SignalQuality("SIGNAL_POOR", [], "uncalibrated")
+                full = self.sample_ring.latest(self.rf_window_samples)
+            win = np.ascontiguousarray(full[:, :model_ch])
+            profile = self.calibration_profile
+            # The signal check covers the EMG channels the model reads (IMU columns are not EMG).
+            if profile is not None and len(profile.quality) == cal and cal > 0:
+                quality = assess_signal_quality(full[:, :cal], profile)
+            else:
+                quality = SignalQuality("SIGNAL_POOR", [], "uncalibrated")
             self.last_signal_quality = quality
             if quality.state != "GOOD" or time.monotonic() < self.stream_invalid_until:
                 self.disable_mouse_control("Signal quality or packet continuity failed")
@@ -1662,8 +2086,9 @@ class MouseControllerApp(QMainWindow):
         if quality and quality.channel_states:
             channel_text = " | " + ", ".join(f"CH{i + 1} {s}" for i, s in enumerate(quality.channel_states))
         packet = "n/a"
-        if isinstance(self.serial_worker, WirelessStreamWorker):
-            packet = f"{self.serial_worker.stats.packet_loss_percent:.2f}% (jitter {self.serial_worker.stats.jitter_ms:.1f} ms)"
+        stats = getattr(self.serial_worker, "stats", None)
+        if stats is not None and (isinstance(self.serial_worker, WirelessStreamWorker) or getattr(self.serial_worker, "binary", False)):
+            packet = f"{stats.packet_loss_percent:.2f}% (jitter {stats.jitter_ms:.1f} ms)"
         latency = f" | inference {inference_ms:.1f} ms" if inference_ms is not None else ""
         calibration = "VALID" if self.is_calibrated else "NOT VALID"
         self.lbl_diagnostics.setText(f"Signal: {q} | Calibration: {calibration} | Packet loss: {packet}{latency}{channel_text}")
@@ -1681,7 +2106,8 @@ class MouseControllerApp(QMainWindow):
         self.lbl_conf.setText(f"Conf: {conf_pct:.1f}%" if conf_pct is not None else "Conf: unavailable")
         quality_good = self.last_signal_quality is not None and self.last_signal_quality.state == "GOOD"
         self.decision_engine.min_confidence = self.spin_conf.value() / 100.0
-        decision = self.decision_engine.update(label, conf, margin, quality_good)
+        # Training names the rest class "rest"; the safety gate treats only REST as rest.
+        decision = self.decision_engine.update("REST" if is_rest_label(label) else label, conf, margin, quality_good)
         self.update_diagnostics(inference_ms=inference_ms)
 
         if not decision.action_allowed or self.class_action_map.get(label) == "Ignore":
@@ -1753,7 +2179,6 @@ class MouseControllerApp(QMainWindow):
 
     # ------------------------------------------------------------- window
     def closeEvent(self, event):
-        self.keepalive_timer.stop()
         self.disconnect_stream()
         if self.inference_worker:
             self.inference_worker.stop()

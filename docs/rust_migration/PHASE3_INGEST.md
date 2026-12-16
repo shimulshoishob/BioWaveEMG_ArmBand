@@ -11,8 +11,8 @@ receiver is built and tested but **opt-in** (`BIOWAVE_RUST_USB=1`) until it has 
 | `rust_core/biowave_core/src/ring_buffer/gap_engine.rs` | `PacketSequencer`, `StreamAssembler`, v1 timestamp unwrap, `segments_to_payload` (gap rows) |
 | `rust_core/biowave_core/src/ring_buffer/ingest.rs` | Receive threads (UDP, USB serial), lock-free SPSC hand-off (`rtrb`), transport stats |
 | `rust_core/biowave_core/src/lib.rs` | Python API: `parse_bwim_packet`, `crc16_ccitt`, `cobs_encode/decode`, `encode_usb_frame`, `sign_message`, `UsbFrameDecoder`, `StreamAssembler`, `Ingest.udp(...)`, `Ingest.usb(...)` |
-| `code/emg_v4_core.py` | Adds `NATIVE_INGEST` and `NATIVE_USB_INGEST` switches (no other change) |
-| `code/main.py` | `WirelessStreamWorker` and `SerialWorker` binary mode try Rust first and fall back to their original loops (kept as `_run_python` / `_run_binary_python`); `PacketTracer.observe_native` |
+| `code/core_engine/emg_v4_core.py` | Adds `NATIVE_INGEST` and `NATIVE_USB_INGEST` switches (no other change) |
+| `code/apps/main.py` | `WirelessStreamWorker` and `SerialWorker` binary mode try Rust first and fall back to their original loops (kept as `_run_python` / `_run_binary_python`); `PacketTracer.observe_native` |
 | `code/tests/test_rust_parity_ingest.py` | Parity gate (12 tests) |
 
 ## Protocol facts the port follows (from the code, not the plan)
@@ -62,7 +62,7 @@ longer delay draining the socket.
 ## Not done in this phase, and why
 
 - **USB receiver is opt-in.** It passed every test here, but serial-port open behaviour (DTR/RTS on the
-  ESP32-S3) can only be confirmed on the real armband. To try it: `BIOWAVE_RUST_USB=1 python main.py`.
+  ESP32-S3) can only be confirmed on the real armband. To try it: `BIOWAVE_RUST_USB=1 python apps/main.py` (from `code/`).
 - **TCP simulator (`socket://127.0.0.1:7000`) stays on Python.** It sends CSV text, not BWIM, and runs
   through pyserial's URL handler. There is nothing to speed up there.
 - **`realtime_pipeline.py` unchanged.** It is not on the receive path; `main.py` is, so that is where the

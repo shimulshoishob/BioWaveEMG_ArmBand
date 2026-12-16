@@ -6,8 +6,16 @@ publishes each smoothed gesture prediction to 127.0.0.1:GESTURE_BRIDGE_PORT over
 transport. Without the main app (or a model) the keyboard fallback still works:
 Left/Right arrows move, Space = fist_close, Down = re-arm.
 
-    python gesture_game_app.py
+    python apps/gesture_game_app.py       (from code/)
 """
+
+# code/ is split into folders (apps, core_engine, features_ml, recording_study, look); make them importable.
+import os as _os, sys as _sys
+_CODE_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _sub in ("look", "recording_study", "features_ml", "core_engine", "apps"):
+    if _os.path.join(_CODE_DIR, _sub) not in _sys.path:
+        _sys.path.insert(1, _os.path.join(_CODE_DIR, _sub))
+
 import json
 import random
 import socket

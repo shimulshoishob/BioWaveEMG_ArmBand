@@ -1,5 +1,5 @@
 //! Sequencing and gap integrity: Rust port of `PacketSequencer`, `StreamAssembler`,
-//! `TimestampUnwrapper` and `segments_to_payload` from `code/emg_v4_core.py`.
+//! `TimestampUnwrapper` and `segments_to_payload` from `code/core_engine/emg_v4_core.py`.
 //!
 //! Contract (unchanged): packets are released in sequence order; packets that never arrive
 //! become explicit gap rows (NaN in every channel, `valid = 0`, the exact frame IDs,

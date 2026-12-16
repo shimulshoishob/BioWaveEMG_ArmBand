@@ -1,7 +1,7 @@
 //! BWIM wire format (v1 and v2), USB framing (COBS + CRC-16) and HMAC command signing.
 //!
-//! Rust port of the protocol section of `code/emg_v4_core.py` and of `sign_message` in
-//! `code/main.py` / `code/mouse_controller.py`. Byte layouts (little-endian, packed):
+//! Rust port of the protocol section of `code/core_engine/emg_v4_core.py` and of `sign_message` in
+//! `code/apps/main.py` / `code/apps/mouse_controller.py`. Byte layouts (little-endian, packed):
 //!
 //! | Part | v1 | v2 |
 //! |---|---|---|

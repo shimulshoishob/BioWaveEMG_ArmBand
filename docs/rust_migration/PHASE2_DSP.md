@@ -10,8 +10,8 @@ Status: done. The apps now use Rust for filtering, calibration and features when
 | `rust_core/biowave_core/src/dsp.rs` | New. `Preprocessor` (= `RealTimePreprocessor`) and `compute_calibration`, plus 5 Rust unit tests |
 | `rust_core/biowave_core/src/lib.rs` | Exposes `biowave_core.Preprocessor` (process / get_state / set_state / reset / coefficients) and `biowave_core.compute_calibration` |
 | `rust_core/biowave_core/src/features_231.rs` | Shares its NumPy-order float32 sum with `dsp.rs` (no behaviour change) |
-| `code/emg_v4_core.py` | `compute_calibration` and `RealTimePreprocessor.process` delegate to Rust; new `DSP_BACKEND`, `RealTimePreprocessor.backend` |
-| `code/rf_features.py` | `extract_window_features` now points at `extract_window_features_native` (Rust with fallback); `extract_window_features_legacy` is untouched and stays the reference; new `FEATURE_BACKEND` |
+| `code/core_engine/emg_v4_core.py` | `compute_calibration` and `RealTimePreprocessor.process` delegate to Rust; new `DSP_BACKEND`, `RealTimePreprocessor.backend` |
+| `code/features_ml/rf_features.py` | `extract_window_features` now points at `extract_window_features_native` (Rust with fallback); `extract_window_features_legacy` is untouched and stays the reference; new `FEATURE_BACKEND` |
 | `code/tests/test_rust_parity_dsp.py` | New parity gate (15 tests, ~2,250 subtests) |
 | `code/benchmarks/benchmark_rust_features.py` | Adds filter and calibration timings |
 

@@ -1,3 +1,10 @@
+# code/ is split into folders (apps, core_engine, features_ml, recording_study, look); make them importable.
+import os as _os, sys as _sys
+_CODE_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _sub in ("look", "recording_study", "features_ml", "core_engine", "apps"):
+    if _os.path.join(_CODE_DIR, _sub) not in _sys.path:
+        _sys.path.insert(1, _os.path.join(_CODE_DIR, _sub))
+
 import math
 import random
 import socket

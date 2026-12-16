@@ -1,0 +1,13 @@
+participant_id,block_number,difficulty,trial_number,target_id,target_index,target_width,target_distance,target_center_x,target_center_y,trial_start,trial_end,movement_time_s,misses_before_success
+shimul-01 Logitech,1,Medium,1,shimul-01 Logitech-block-1-trial-1-target-1,1,60,400,861,309,1797453591.583904,1797453592.874487,1.2906191250076517,0
+shimul-01 Logitech,1,Medium,2,shimul-01 Logitech-block-1-trial-2-target-5,5,60,400,579,591,1797453592.874857,1797453593.6740968,0.7992634170223027,0
+shimul-01 Logitech,1,Medium,3,shimul-01 Logitech-block-1-trial-3-target-1,1,60,400,861,309,1797453593.674357,1797453594.507242,0.8329085829900578,0
+shimul-01 Logitech,1,Medium,4,shimul-01 Logitech-block-1-trial-4-target-5,5,60,400,579,591,1797453594.507465,1797453595.924256,1.416830916015897,1
+shimul-01 Logitech,2,Easy,1,shimul-01 Logitech-block-2-trial-1-target-6,6,75,300,570,450,1797453595.924565,1797453597.0076852,1.0831513329758309,0
+shimul-01 Logitech,2,Easy,2,shimul-01 Logitech-block-2-trial-2-target-2,2,75,300,870,450,1797453597.008047,1797453597.707708,0.6996810410055332,0
+shimul-01 Logitech,2,Easy,3,shimul-01 Logitech-block-2-trial-3-target-6,6,75,300,570,450,1797453597.7079701,1797453598.357454,0.6495021249866113,0
+shimul-01 Logitech,2,Easy,4,shimul-01 Logitech-block-2-trial-4-target-2,2,75,300,870,450,1797453598.357661,1797453599.341058,0.9834257500478998,0
+shimul-01 Logitech,3,Hard,1,shimul-01 Logitech-block-3-trial-1-target-7,7,45,500,543,273,1797453599.3413272,1797453600.657887,1.3165982500067912,0
+shimul-01 Logitech,3,Hard,2,shimul-01 Logitech-block-3-trial-2-target-3,3,45,500,897,627,1797453600.658232,1797453602.1740959,1.5159068750217557,0
+shimul-01 Logitech,3,Hard,3,shimul-01 Logitech-block-3-trial-3-target-7,7,45,500,543,273,1797453602.1743429,1797453603.490929,1.3166227079927921,0
+shimul-01 Logitech,3,Hard,4,shimul-01 Logitech-block-3-trial-4-target-3,3,45,500,897,627,1797453603.491202,1797453604.740823,1.2496551250224002,0

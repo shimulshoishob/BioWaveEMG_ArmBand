@@ -74,11 +74,11 @@ lint:
 
 # Export an existing .joblib model for the Rust mouse controller
 export-model model:
-    {{py}} code/model_export.py {{model}}
+    {{py}} code/features_ml/model_export.py {{model}}
 
-# Start one of the Python apps: main, mouse_controller, biowave_lab_suite or emg_simulator_app
+# Start one of the Python apps (code/apps/): main, mouse_controller, biowave_lab_suite, emg_simulator_app or gesture_game_app
 app name="main":
-    cd code && ../{{py}} {{name}}.py
+    cd code && ../{{py}} apps/{{name}}.py
 
 # Remove build output (Rust target dir and dist/)
 [unix]

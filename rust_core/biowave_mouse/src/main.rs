@@ -1,4 +1,4 @@
-//! biowave_mouse: standalone EMG mouse controller (Rust port of code/mouse_controller.py).
+//! biowave_mouse: standalone EMG mouse controller (Rust port of code/apps/mouse_controller.py).
 //!
 //! receive (Wi-Fi UDP or USB, BWIM v1/v2) -> causal filter -> 231 features -> model
 //! -> confidence/margin gate + vote/debounce + click refractory -> cursor.

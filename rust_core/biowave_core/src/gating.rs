@@ -1,5 +1,5 @@
-//! The mouse app's real-time safety logic, ported from `code/emg_v4_core.py`,
-//! `code/realtime_pipeline.py` and `code/mouse_controller.py`:
+//! The mouse app's real-time safety logic, ported from `code/core_engine/emg_v4_core.py`,
+//! `code/core_engine/realtime_pipeline.py` and `code/apps/mouse_controller.py`:
 //!
 //! * [`DecisionEngine`] = `GestureDecisionEngine`: confidence + margin gate, 5-window majority
 //!   vote, N consecutive windows before acting, click refractory period.

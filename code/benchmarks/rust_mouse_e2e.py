@@ -7,6 +7,14 @@ LEFT_CLICK gestures and a lossy stretch. Takes about 20 s (the stream runs in re
     python benchmarks/rust_mouse_e2e.py lr          (needs a --features onnx build: ONNX path)
     python benchmarks/rust_mouse_e2e.py path:X.bwmodel.json   (any exported model)
 """
+
+# code/ is split into folders (apps, core_engine, features_ml, recording_study, look); make them importable.
+import os as _os, sys as _sys
+_CODE_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _sub in ("look", "recording_study", "features_ml", "core_engine", "apps"):
+    if _os.path.join(_CODE_DIR, _sub) not in _sys.path:
+        _sys.path.insert(1, _os.path.join(_CODE_DIR, _sub))
+
 import os, socket, subprocess, sys, tempfile, threading, time
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
