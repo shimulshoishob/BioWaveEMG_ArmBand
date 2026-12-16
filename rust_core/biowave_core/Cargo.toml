@@ -21,8 +21,10 @@ hmac = "0.13.0"
 sha2 = "0.11.3"
 hex = "0.4.3"
 serialport = { version = "4.10.1", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 
 [features]
 default = []
 # Enabled by maturin (see /pyproject.toml). Pure-Rust users (biowave_mouse) leave it off.
-python = ["dep:pyo3", "dep:numpy", "pyo3/extension-module"]
+python = ["dep:pyo3", "dep:numpy", "pyo3/extension-module", "pyo3/abi3-py39"]

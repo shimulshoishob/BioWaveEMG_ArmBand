@@ -8597,6 +8597,13 @@ class EMGVisualizer(QMainWindow):
             "metrics": metrics,
         }
         joblib.dump(artifact, model_path)
+        try:
+            # .bwmodel.json (+ .onnx when a converter is installed) for the standalone Rust mouse
+            # program. Never allowed to fail the training run.
+            from model_export import export_artifact
+            export_status = export_artifact(artifact, model_path)
+        except Exception as exc:
+            export_status = {"error": f"{type(exc).__name__}: {exc}"}
 
         class_counts = ds.class_counts
         results_payload = {
@@ -8609,6 +8616,8 @@ class EMGVisualizer(QMainWindow):
             "confusion_matrix": fit.confusion.tolist(), "classification_report_text": report,
             "classification_report_dict": fit.report_dict, "history": fit.history,
             "model_file": model_file, "run_dir": run_dir_rel, "model_path": model_path_rel,
+            "rust_export": {k: (os.path.basename(v) if isinstance(v, str) and os.path.sep in v else v)
+                            for k, v in export_status.items()},
         }
         summary = (
             f"Model: {spec.name}\n"

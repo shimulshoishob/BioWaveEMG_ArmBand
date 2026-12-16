@@ -11,6 +11,8 @@
 pub mod bwim;
 pub mod dsp;
 pub mod features_231;
+pub mod gating;
+pub mod model;
 pub mod ingest;
 pub mod stream;
 
@@ -486,6 +488,220 @@ mod python {
         }
     }
 
+    // ------------------------------------------------------------------------------------
+    // Phase 4: exported models and the mouse app's gating logic
+    // ------------------------------------------------------------------------------------
+    use crate::gating;
+    use crate::model;
+
+    /// ForestModel.load(path) / ForestModel.from_json(text): a `*.bwmodel.json` file.
+    #[pyclass(name = "ForestModel", module = "biowave_core")]
+    struct PyForestModel {
+        inner: model::LoadedModel,
+    }
+
+    fn model_err(e: model::ModelError) -> PyErr {
+        PyValueError::new_err(e.to_string())
+    }
+
+    impl PyForestModel {
+        fn forest(&self) -> PyResult<&model::Forest> {
+            self.inner.forest.as_ref().ok_or_else(|| PyValueError::new_err("this model has no native forest (use its ONNX file)"))
+        }
+    }
+
+    #[pymethods]
+    impl PyForestModel {
+        #[staticmethod]
+        fn load(path: std::path::PathBuf) -> PyResult<Self> {
+            Ok(PyForestModel { inner: model::LoadedModel::load(&path).map_err(model_err)? })
+        }
+
+        #[staticmethod]
+        fn from_json(text: &str) -> PyResult<Self> {
+            Ok(PyForestModel { inner: model::LoadedModel::from_json_str(text).map_err(model_err)? })
+        }
+
+        #[getter]
+        fn class_names(&self) -> Vec<String> {
+            self.inner.meta.class_names.clone()
+        }
+
+        #[getter]
+        fn window_samples(&self) -> usize {
+            self.inner.meta.window_samples
+        }
+
+        #[getter]
+        fn stride_samples(&self) -> usize {
+            self.inner.meta.stride_samples
+        }
+
+        #[getter]
+        fn input_channels(&self) -> usize {
+            self.inner.meta.input_channels
+        }
+
+        #[getter]
+        fn preprocessing_version(&self) -> String {
+            self.inner.meta.preprocessing_version.clone()
+        }
+
+        #[getter]
+        fn has_forest(&self) -> bool {
+            self.inner.forest.is_some()
+        }
+
+        #[getter]
+        fn n_trees(&self) -> usize {
+            self.inner.forest.as_ref().map_or(0, |f| f.n_trees())
+        }
+
+        /// predict_proba(features: float32[n_features]) -> float64[n_classes]
+        fn predict_proba<'py>(&self, py: Python<'py>, features: PyReadonlyArray1<'py, f32>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+            let forest = self.forest()?;
+            let x = slice1(&features, "features")?;
+            if x.len() != forest.n_features {
+                return Err(PyValueError::new_err(format!("expected {} features, got {}", forest.n_features, x.len())));
+            }
+            Ok(PyArray1::from_vec(py, py.detach(|| forest.predict_proba(x))))
+        }
+
+        /// predict(features) -> (label, confidence, margin), as mouse_controller.InferenceWorker.
+        fn predict(&self, py: Python<'_>, features: PyReadonlyArray1<'_, f32>) -> PyResult<(String, Option<f64>, Option<f64>)> {
+            let forest = self.forest()?;
+            let x = slice1(&features, "features")?;
+            if x.len() != forest.n_features {
+                return Err(PyValueError::new_err(format!("expected {} features, got {}", forest.n_features, x.len())));
+            }
+            let p = py.detach(|| model::interpret_proba(&self.inner.meta, &forest.predict_proba(x)));
+            Ok((p.label, p.confidence, p.margin))
+        }
+
+        /// interpret(proba: float64[n]) -> (label, confidence, margin)
+        fn interpret(&self, proba: PyReadonlyArray1<'_, f64>) -> PyResult<(String, Option<f64>, Option<f64>)> {
+            let p = proba.as_slice().map_err(|_| PyValueError::new_err("proba must be contiguous float64"))?;
+            let r = model::interpret_proba(&self.inner.meta, p);
+            Ok((r.label, r.confidence, r.margin))
+        }
+    }
+
+    /// DecisionEngine(vote_windows=5, consecutive_required=3, min_confidence=0.65, min_margin=0.10, refractory_s=0.8)
+    #[pyclass(name = "DecisionEngine", module = "biowave_core")]
+    struct PyDecisionEngine {
+        inner: gating::DecisionEngine,
+    }
+
+    #[pymethods]
+    impl PyDecisionEngine {
+        #[new]
+        #[pyo3(signature = (vote_windows = 5, consecutive_required = 3, min_confidence = 0.65, min_margin = 0.10, refractory_s = 0.8))]
+        fn new(vote_windows: usize, consecutive_required: usize, min_confidence: f64, min_margin: f64, refractory_s: f64) -> Self {
+            let config = gating::DecisionConfig { vote_windows, consecutive_required, min_confidence, min_margin, refractory_s };
+            PyDecisionEngine { inner: gating::DecisionEngine::new(config) }
+        }
+
+        /// update(label, confidence, margin, quality_good) -> (state, action_allowed)
+        fn update(&mut self, label: Option<&str>, confidence: Option<f64>, margin: Option<f64>, quality_good: bool) -> (String, bool) {
+            let d = self.inner.update(label, confidence, margin, quality_good);
+            (d.state, d.action_allowed)
+        }
+
+        fn trigger_click_once(&mut self, now: f64) -> bool {
+            self.inner.trigger_click_once(now)
+        }
+    }
+
+    /// SampleRing(channels, capacity): SampleRingBuffer with gap recovery.
+    #[pyclass(name = "SampleRing", module = "biowave_core")]
+    struct PySampleRing {
+        inner: gating::SampleRing,
+    }
+
+    #[pymethods]
+    impl PySampleRing {
+        #[new]
+        fn new(channels: usize, capacity: usize) -> PyResult<Self> {
+            if channels == 0 || capacity == 0 {
+                return Err(PyValueError::new_err("channels and capacity must be positive"));
+            }
+            Ok(PySampleRing { inner: gating::SampleRing::new(channels, capacity) })
+        }
+
+        #[pyo3(signature = (samples, discontinuity = false))]
+        fn append(&mut self, samples: PyReadonlyArray2<'_, f32>, discontinuity: bool) -> PyResult<usize> {
+            if samples.shape()[1] != self.inner.channels {
+                return Err(PyValueError::new_err("sample shape does not match ring channels"));
+            }
+            Ok(self.inner.append(c_slice(&samples, "samples")?, discontinuity))
+        }
+
+        fn has_window(&self, size: usize) -> bool {
+            self.inner.has_window(size)
+        }
+
+        #[pyo3(signature = (size, cols = None))]
+        fn latest<'py>(&self, py: Python<'py>, size: usize, cols: Option<usize>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+            let cols = cols.unwrap_or(self.inner.channels);
+            let v = self.inner.latest(size, cols).ok_or_else(|| PyValueError::new_err("no continuous window available"))?;
+            PyArray1::from_vec(py, v).reshape([size, cols])
+        }
+
+        fn reset(&mut self) {
+            self.inner.reset()
+        }
+    }
+
+    /// BaselineTracker(offsets, emg_channels): the mouse app's legacy apply_baseline.
+    #[pyclass(name = "BaselineTracker", module = "biowave_core")]
+    struct PyBaselineTracker {
+        inner: gating::BaselineTracker,
+    }
+
+    #[pymethods]
+    impl PyBaselineTracker {
+        #[new]
+        fn new(offsets: PyReadonlyArray1<'_, f32>, emg_channels: usize) -> PyResult<Self> {
+            let o = slice1(&offsets, "offsets")?.to_vec();
+            if emg_channels > o.len() {
+                return Err(PyValueError::new_err("emg_channels exceeds offsets length"));
+            }
+            Ok(PyBaselineTracker { inner: gating::BaselineTracker::new(o, emg_channels) })
+        }
+
+        /// apply(batch: float32[rows, channels]) -> adjusted copy
+        fn apply<'py>(&mut self, py: Python<'py>, batch: PyReadonlyArray2<'py, f32>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+            let (rows, ch) = (batch.shape()[0], batch.shape()[1]);
+            let mut v = c_slice(&batch, "batch")?.to_vec();
+            self.inner.apply(&mut v, ch);
+            PyArray1::from_vec(py, v).reshape([rows, ch])
+        }
+
+        #[getter]
+        fn offsets<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f32>> {
+            PyArray1::from_vec(py, self.inner.offsets.clone())
+        }
+    }
+
+    /// assess_signal_quality(window, rest_std, flex_rms, quality) -> (state, channel_states, reason)
+    #[pyfunction]
+    fn assess_signal_quality(
+        window: PyReadonlyArray2<'_, f32>,
+        rest_std: PyReadonlyArray1<'_, f32>,
+        flex_rms: PyReadonlyArray1<'_, f32>,
+        quality: Vec<String>,
+    ) -> PyResult<(String, Vec<String>, String)> {
+        let cols = window.shape()[1];
+        let q = gating::assess_signal_quality_parts(
+            c_slice(&window, "window")?,
+            cols,
+            slice1(&rest_std, "rest_std")?,
+            slice1(&flex_rms, "flex_rms")?,
+            &quality,
+        );
+        Ok((q.state, q.channel_states, q.reason))
+    }
+
     #[pymodule]
     fn biowave_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add("__version__", env!("CARGO_PKG_VERSION"))?;
@@ -504,6 +720,11 @@ mod python {
         m.add_class::<PyUsbFrameDecoder>()?;
         m.add_class::<PyStreamAssembler>()?;
         m.add_class::<PyIngest>()?;
+        m.add_class::<PyForestModel>()?;
+        m.add_class::<PyDecisionEngine>()?;
+        m.add_class::<PySampleRing>()?;
+        m.add_class::<PyBaselineTracker>()?;
+        m.add_function(wrap_pyfunction!(assess_signal_quality, m)?)?;
         Ok(())
     }
 }

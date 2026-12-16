@@ -143,6 +143,11 @@ fn np_var(a: &[f32], scratch: &mut Vec<f32>) -> f32 {
     pairwise_sum(scratch) / a.len() as f32
 }
 
+/// `np.std` (ddof=0) of a 1-D float32 array (shared with [`crate::gating`]).
+pub(crate) fn np_std(a: &[f32], scratch: &mut Vec<f32>) -> f32 {
+    np_var(a, scratch).sqrt()
+}
+
 // ---------------------------------------------------------------------------------------------
 // Cached spectral constants (Hanning window, FFT plan, frequency bins) per (n, sample_rate)
 // ---------------------------------------------------------------------------------------------

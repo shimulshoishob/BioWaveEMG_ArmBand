@@ -16,3 +16,6 @@ ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2/secrets.h
 
 # Rust build output (maturin installs the extension into the venv, not the repo)
 rust_core/target/
+
+# Release builds (scripts/build_macos.sh, scripts/build_windows.ps1)
+dist/

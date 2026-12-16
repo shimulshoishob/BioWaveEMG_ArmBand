@@ -1,0 +1,20 @@
+[package]
+name = "biowave_mouse"
+version = "0.1.0"
+edition = "2024"
+description = "Standalone BioWave EMG mouse controller (Rust port of code/mouse_controller.py)"
+license = "MIT"
+publish = false
+
+[dependencies]
+biowave_core = { path = "../biowave_core" }
+ctrlc = "3.5.4"
+enigo = "0.6.1"
+# Optional ONNX Runtime backend for models without a native forest (e.g. the 1D CNN).
+# Downloads the ONNX Runtime binaries at build time; off by default to keep the binary small.
+ort = { version = "=2.0.0-rc.15", optional = true }
+serde_json = "1.0.157"
+
+[features]
+default = []
+onnx = ["dep:ort"]

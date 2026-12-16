@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["biowave_core"]
+members = ["biowave_core", "biowave_mouse"]
 
 [profile.release]
 opt-level = 3
