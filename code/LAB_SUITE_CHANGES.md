@@ -1,5 +1,10 @@
 # What changed
 
+> **Historical notes.** These describe the lab-suite merge and the older mouse scripts
+> (`Mouse_wireless_*`). Those scripts became `code/apps/mouse_controller.py`, which was later updated for
+> firmware 2.x and the exported model formats. For the current state see `code/apps/README.md` and the
+> root `README.md`.
+
 ## v3 update: `Mouse_wireless_standalone_v3.py` - responsiveness & misclassification handling
 
 The standalone controller already collected a rolling history of raw

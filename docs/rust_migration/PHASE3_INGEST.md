@@ -75,6 +75,9 @@ v2 packets (308 bytes, what `main.py` treats as the current format) are silently
 has no gap rows. Its USB path reads CSV text only. Phase 4's Rust mouse program uses the v2-aware
 receiver from this phase.
 
+**Fixed on 2026-12-17:** `mouse_controller.py` now receives BWIM v1 and v2 over Wi-Fi (Rust `Ingest.udp`
+when available) and binary USB, with `Valid=0` gap rows.
+
 ## Build and test
 
 macOS, from `code/`:

@@ -2,8 +2,14 @@
 
 Status: done. `biowave_mouse` is a single 1.4 MB program. It receives the armband stream, runs the
 mouse app's whole pipeline natively, and moves the cursor. Training still happens in Python; every
-trained model is now also exported in a form the Rust program loads. `mouse_controller.py` is
-unchanged and keeps working.
+trained model is now also exported in a form the Rust program loads.
+
+> **Update (2026-12-17):** `mouse_controller.py` has since been updated for firmware 2.x as well: BWIM v2
+> over Wi-Fi and USB (binary, COBS + CRC), gap rows, one-socket signed commands, HELLO / INFO with the rate
+> field, a background keepalive, and loading of `.joblib`, `.bwmodel.json` or `.onnx` through
+> `code/features_ml/model_runtime.py` (Rust forest for Random Forest / Extra Trees). Its signal check now
+> uses the model's EMG channels, so differences 1 and 2 below no longer apply. Tests:
+> `code/tests/test_mouse_controller.py`.
 
 ```
 UDP / USB (BWIM v1+v2, gap rows) -> causal filter (v2) or adaptive baseline (legacy) -> ring buffer
@@ -159,6 +165,6 @@ once to allow incoming UDP on port 5000.
   `--dry-run`. First real run: `--dry-run`, then without it.
 - **No GUI.** The plan asked for a standalone program; the console replaces the buttons. A small window can
   come later if wanted.
-- **The Python mouse app is unchanged** (including the quality-check issue above), so both can be compared.
+- ~~The Python mouse app is unchanged~~: updated on 2026-12-17 (see the note at the top).
 - New Python packages in `code/.venv` for the export: `skl2onnx`, `onnx`, `onnxruntime` (not added to
   `requirements.txt`; the export skips ONNX cleanly without them).
