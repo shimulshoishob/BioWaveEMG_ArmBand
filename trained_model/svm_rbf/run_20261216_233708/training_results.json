@@ -1,0 +1,132 @@
+{
+  "created_at_text": "2026-12-16 23:37:04",
+  "accuracy": 0.588495575221239,
+  "balanced_accuracy": 0.6864335847247046,
+  "macro_f1": 0.6022069364431804,
+  "train_windows": 900,
+  "test_windows": 226,
+  "train_seconds": 0.03782845794921741,
+  "latency_ms": 0.8934527984820306,
+  "num_features": 70,
+  "model": "svm_rbf",
+  "model_name": "SVM (RBF kernel)",
+  "model_params": {
+    "c": 10.0,
+    "gamma": "scale"
+  },
+  "classes": [
+    "fist_close",
+    "left",
+    "rest",
+    "right",
+    "up"
+  ],
+  "class_window_counts": {
+    "fist_close": 140,
+    "left": 141,
+    "rest": 563,
+    "right": 141,
+    "up": 141
+  },
+  "segment_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 24
+  },
+  "channel_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 4
+  },
+  "input_channels": 4,
+  "skipped_channel_segments": 0,
+  "confusion_matrix": [
+    [
+      23,
+      0,
+      2,
+      2,
+      1
+    ],
+    [
+      0,
+      20,
+      5,
+      2,
+      1
+    ],
+    [
+      14,
+      12,
+      48,
+      10,
+      29
+    ],
+    [
+      2,
+      4,
+      3,
+      19,
+      0
+    ],
+    [
+      3,
+      0,
+      3,
+      0,
+      23
+    ]
+  ],
+  "classification_report_text": "              precision     recall   f1-score    support\n\n  fist_close     0.5476     0.8214     0.6571         28\n        left     0.5556     0.7143     0.6250         28\n        rest     0.7869     0.4248     0.5517        113\n       right     0.5758     0.6786     0.6230         28\n          up     0.4259     0.7931     0.5542         29\n\n    accuracy                           0.5885        226\n   macro avg     0.5783     0.6864     0.6022        226\nweighted avg     0.6561     0.5885     0.5830        226",
+  "classification_report_dict": {
+    "fist_close": {
+      "precision": 0.5476190476190477,
+      "recall": 0.8214285714285714,
+      "f1-score": 0.6571428571428571,
+      "support": 28.0
+    },
+    "left": {
+      "precision": 0.5555555555555556,
+      "recall": 0.7142857142857143,
+      "f1-score": 0.625,
+      "support": 28.0
+    },
+    "rest": {
+      "precision": 0.7868852459016393,
+      "recall": 0.4247787610619469,
+      "f1-score": 0.5517241379310345,
+      "support": 113.0
+    },
+    "right": {
+      "precision": 0.5757575757575758,
+      "recall": 0.6785714285714286,
+      "f1-score": 0.6229508196721312,
+      "support": 28.0
+    },
+    "up": {
+      "precision": 0.42592592592592593,
+      "recall": 0.7931034482758621,
+      "f1-score": 0.5542168674698795,
+      "support": 29.0
+    },
+    "accuracy": 0.588495575221239,
+    "macro avg": {
+      "precision": 0.5783486701519489,
+      "recall": 0.6864335847247046,
+      "f1-score": 0.6022069364431804,
+      "support": 226.0
+    },
+    "weighted avg": {
+      "precision": 0.6561061311895492,
+      "recall": 0.588495575221239,
+      "f1-score": 0.5830076977595269,
+      "support": 226.0
+    }
+  },
+  "history": [],
+  "model_file": "svm_rbf_model.joblib",
+  "run_dir": "trained_model/svm_rbf/run_20261216_233708",
+  "model_path": "trained_model/svm_rbf/run_20261216_233708/svm_rbf_model.joblib",
+  "rust_export": {
+    "bwmodel": "svm_rbf_model.bwmodel.json",
+    "onnx": null,
+    "native_model": false,
+    "onnx_reason": "issues\nto get the converter implemented or even contribute to the\nproject. If the model is a custom model, a new converter must\nbe implemented. Examples can be found in the gallery.\n"
+  }
+}

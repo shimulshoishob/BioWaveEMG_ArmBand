@@ -1,0 +1,30 @@
+[package]
+name = "biowave_core"
+version = "0.1.0"
+edition = "2024"
+description = "Native DSP and feature extraction core for the BioWave EMG armband"
+license = "MIT"
+publish = false
+
+[lib]
+name = "biowave_core"
+# cdylib: the Python extension module. rlib: reused by the standalone biowave_mouse binary (Phase 4).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+realfft = "3.5.1"
+pyo3 = { version = "0.30.1", optional = true }
+numpy = { version = "0.30.0", optional = true }
+socket2 = "0.6.7"
+rtrb = "0.4.1"
+hmac = "0.13.0"
+sha2 = "0.11.3"
+hex = "0.4.3"
+serialport = { version = "4.10.1", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[features]
+default = []
+# Enabled by maturin (see /pyproject.toml). Pure-Rust users (biowave_mouse) leave it off.
+python = ["dep:pyo3", "dep:numpy", "pyo3/extension-module", "pyo3/abi3-py39"]

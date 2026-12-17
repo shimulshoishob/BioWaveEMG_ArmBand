@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | Document | Technical documentation for the desktop application and ESP32-S3 firmware |
-| Application version | 2.0.0 (`APP_VERSION` in `code/main.py`) |
+| Application version | 2.0.0 (`APP_VERSION` in `code/apps/main.py`) |
 | Firmware version | `emg-imu-2.0.0` (`FW_VERSION`), wire protocol **BWIM v2** |
 | Sampling rate | 500 Hz, 8 EMG channels + 3 IMU angles |
-| Status | Describes branch `publication-grade-dataset`. Firmware compiled but not yet validated on hardware. |
+| Status | Describes branch `Rust` (Python apps + optional Rust core). Firmware compiled but not yet validated on hardware. |
 
 ---
 
@@ -14,9 +14,11 @@
 
 BioWave is a research system for collecting, inspecting and classifying surface-EMG gesture data from an 8-channel armband with an inertial sensor. It consists of:
 
-1. **Firmware** (`ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2.ino`) that samples the sensors and streams them over Wi-Fi (UDP) or USB.
-2. **Desktop application** (`code/main.py`, PyQt5) that receives the stream, shows it live, runs a timed data-collection protocol, records the data, and trains/runs a Random-Forest gesture classifier.
-3. **Supporting modules and tools** for packet sequencing, recording, study metadata, and repair of pilot data.
+1. **Firmware** (`additional /ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2/EMG_IMU_WIFI_SETUP_V2.ino`) that samples the sensors and streams them over Wi-Fi (UDP) or USB.
+2. **Desktop application** (`code/apps/main.py`, PyQt5) that receives the stream, shows it live, runs a timed data-collection protocol, records the data, and trains/runs a Random-Forest gesture classifier.
+3. **Mouse controller** (`code/apps/mouse_controller.py`, and the Rust program `biowave_mouse`) that turns live gestures into cursor actions.
+4. **Rust core** (`rust_core/`, optional) that runs the receive path, filters, features and Random Forest natively with identical results.
+5. **Supporting modules and tools** for packet sequencing, recording, study metadata, the lab suite, and repair of pilot data.
 
 The design goal for data collection is that **every saved sample is traceable to a device frame, every gap is explicit, every label boundary is sample-accurate, and no participant names are stored.**
 
@@ -39,16 +41,20 @@ The design goal for data collection is that **every saved sample is traceable to
 
 | Path | Content |
 |---|---|
-| `ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2.ino` | Current firmware |
-| `ESP32_S3 Setup/secrets.example.h` | Template for the gitignored `secrets.h` (device key) |
-| `code/main.py` | Desktop application |
-| `code/emg_v4_core.py` | Pure logic: BWIM parsing, USB framing, sequencing, calibration, preprocessing |
-| `code/session_recording.py` | Continuous recorder, event log, labelling, quality report |
-| `code/study_meta.py` | Participant IDs, folder naming, counterbalancing, metadata JSON |
-| `code/tools/repair_sessions.py` | Repair tool for pilot recordings |
-| `code/gesture_game_app.py` | Separate demo game driven by predicted gestures |
-| `code/tests/` | Automated tests (`pytest`) |
-| `dataset/`, `trained_model/`, `experiment_results/` | Data and models; not modified by the tooling |
+| `additional /ESP32_S3 Setup/EMG_IMU_WIFI_SETUP_V2/EMG_IMU_WIFI_SETUP_V2.ino` | Current firmware |
+| `additional /ESP32_S3 Setup/secrets.example.h` | Template for the gitignored `secrets.h` (device key), placed next to the sketch |
+| `code/apps/` | The programs: `main.py`, `mouse_controller.py`, `biowave_lab_suite.py`, `emg_simulator_app.py`, `gesture_game_app.py` |
+| `code/core_engine/` | `emg_v4_core.py` (BWIM parsing, USB framing, sequencing, calibration, preprocessing, decisions), `realtime_pipeline.py`, `channel_quality.py` |
+| `code/features_ml/` | `rf_features.py` (feature contract), `ml_models.py` (model zoo, training), `model_export.py`, `model_runtime.py` (loads any saved model) |
+| `code/recording_study/` | `session_recording.py` (recorder, labelling, quality report), `study_meta.py` (IDs, naming, counterbalancing) |
+| `code/look/app_theme.py` | Dark theme, HiDPI, screen fitting |
+| `code/tests/`, `code/benchmarks/`, `code/tools/` | Automated tests (`pytest`), speed checks, pilot repair and UI audit |
+| `rust_core/` | Rust workspace: `biowave_core` (Python extension and library), `biowave_mouse` (standalone mouse program) |
+| `scripts/`, `justfile`, `pyproject.toml` | Release builds and task runner |
+| `Result/` | New recordings |
+| `dataset/`, `trained_model/`, `experiment_results/` | Older recordings, trained models, lab-suite results |
+
+Every folder has a `README.md` describing its contents.
 
 ## 3. Firmware
 
@@ -148,7 +154,7 @@ Wi-Fi credentials are stored obfuscated in flash using a key derived from the de
 ### 3.7 Building and flashing
 
 1. Install Arduino core *esp32* 3.3.x and the *SparkFun BNO08x* library.
-2. Copy `secrets.example.h` to `secrets.h` and set `DEVICE_ACCESS_KEY_VALUE` to a random string of at least 16 characters, for example `python3 -c "import secrets; print(secrets.token_hex(24))"`.
+2. Copy `secrets.example.h` to `EMG_IMU_WIFI_SETUP_V2/secrets.h` and set `DEVICE_ACCESS_KEY_VALUE` to a random string of at least 16 characters, for example `python3 -c "import secrets; print(secrets.token_hex(24))"`.
 3. Compile and upload with board *ESP32S3 Dev Module*. Compilation fails with a clear message if `secrets.h` is missing, the key is the placeholder, or it is shorter than 16 characters.
 4. Provision Wi-Fi from the app (USB provisioning dialog) or with the `PROVISION` command.
 
@@ -160,7 +166,7 @@ Wi-Fi credentials are stored obfuscated in flash using a key derived from the de
 python3 -m venv code/.venv && source code/.venv/bin/activate
 pip install -r requirements.txt
 cp code/device_secret.example.json code/device_secret.json   # set the same key as secrets.h
-python code/main.py
+python code/apps/main.py
 ```
 
 `code/device_secret.json` is gitignored. The app refuses to talk to a device while the key is empty, the placeholder, or shorter than 16 characters.
@@ -222,7 +228,7 @@ Host times use `time.monotonic()`; a wall-clock UTC start time appears only in t
 
 ### 4.7 Output files
 
-Folder: `<ID>_day<NN>_<hand-order>_<UTC>`, for example `S03_day01_left-right_20261103T012608Z`.
+Folder: `Result/<ID>_day<NN>_<hand-order>_<UTC>` (recordings made before `Result/` existed stay in `dataset/`), for example `S03_day01_left-right_20261103T012608Z`.
 
 | File | Content |
 |---|---|
@@ -284,7 +290,7 @@ Break and hand-switch phases carry label `rest`; the `Phase` column distinguishe
 | Neural Network (MLP) | `mlp` | features, standardised |
 | 1D CNN | `cnn_1d` | raw window (needs PyTorch) |
 
-Each trained model is saved in its own folder: `trained_model/<model folder>/<run name>_<date_time>/` containing `<model folder>_model.joblib`, `training_setup.json`, `training_results.json`, `classification_report.txt`, `confusion_matrix.csv` and `training_summary.txt`. Classical models learn from the window feature vector of `rf_features.py`; the 1D CNN learns from the mean-centred raw window. SVM probabilities are a softmax of the decision scores (not calibrated).
+Each trained model is saved in its own folder: `trained_model/<model folder>/<run name>_<date_time>/` containing `<model folder>_model.joblib`, its exports `<model folder>_model.bwmodel.json` and (when the converter supports the model) `<model folder>_model.onnx` (see 4.11), `training_setup.json`, `training_results.json`, `classification_report.txt`, `confusion_matrix.csv` and `training_summary.txt`. Classical models learn from the window feature vector of `rf_features.py`; the 1D CNN learns from the mean-centred raw window. SVM probabilities are a softmax of the decision scores (not calibrated).
 
 The real-time window runs the loaded model at most 12 times per second, smooths with a 5-window majority vote, and can publish the predicted gesture to the demo game over localhost UDP (port 5005). The main window shows a workflow bar (connect, calibrate, collect, train, classify) with the next step.
 
@@ -304,9 +310,39 @@ python code/tools/repair_sessions.py            # reads dataset/, writes dataset
 
 For each pilot session it sorts rows by packet number within each trial, classifies packet-number jumps (inside a cycle: real loss; between cycles: the session's regular unrecorded-prepare jump, a smaller jump is real loss, a different larger one is an unrecorded interval), inserts NaN rows with `Valid=0` for real loss only, and writes a gap table and quality JSON marked `pilot`. Timestamps are not invented. Outputs use aliases `PILOT_001…`; the alias-to-source mapping goes to the gitignored `code/participant_map.json`.
 
+### 4.11 Mouse controller
+
+`code/apps/mouse_controller.py` is a separate window that goes from *connect* to *controlling the mouse*. It does not import `main.py`.
+
+| Step | Detail |
+|---|---|
+| Connect, Wi-Fi | Discover (`HELLO` with 8 or 9 fields), then `CHALLENGE` and the signed `START` from the same socket; keepalive `PING` every 2 s on a background thread; `STOP` on disconnect. Key from `code/device_secret.json`. |
+| Connect, USB | *Stream: Binary* for firmware 2.x (921600 baud, `INFO`, `USBSTART`, `USBPING` every 2 s, COBS + CRC frames, `USBSTOP` on close) or *CSV text* for the simulator (`socket://127.0.0.1:7000`). |
+| Receive | BWIM v1 and v2; lost packets become `Valid=0` rows; the Rust receive thread is used when available. |
+| Model | *Browse…* opens `*_model.joblib`, `*_model.bwmodel.json` or `*_model.onnx`. `features_ml/model_runtime.py` picks the engine: the Rust forest for Random Forest / Extra Trees (same probabilities as scikit-learn), PyTorch or ONNX Runtime for the 1D CNN, scikit-learn otherwise; an `.onnx` file always runs on ONNX Runtime. |
+| Channels | A model trained on *N* EMG channels uses Ch1…Ch*N* of the stream; calibration and the signal check use the same channels. The sample rate and feature count must match. |
+| Decisions | Confidence (default 65 %), margin (10 points), 5-window vote, 3 consecutive windows, click refractory 0.8 s, cursor speed 30 px, click cooldown 1.0 s, all adjustable. The class `rest` never acts. |
+| Safety | Control starts off; it switches off on poor signal, packet loss, disconnect, a model error or a model change. After a gap the window buffer is reset, so no window spans a gap. A cursor pushed into a screen corner aborts. |
+
+The same pipeline exists as a terminal program, `rust_core/biowave_mouse` (`--model X.bwmodel.json --wifi IP | --usb PORT | --listen`, `--dry-run`), which uses 8 MB of memory and decides in about 0.14 ms per window.
+
+### 4.12 Rust core
+
+`rust_core/biowave_core` is an optional Python extension (`import biowave_core`, built with `just dev`). When it is installed:
+
+| Python module | Rust part | When |
+|---|---|---|
+| `rf_features.extract_window_features` | feature extractor | always |
+| `emg_v4_core` filters, calibration, signal quality | `Preprocessor`, `compute_calibration`, `assess_signal_quality` | always |
+| Wi-Fi receivers (`main.py`, `mouse_controller.py`) | `Ingest.udp` | always |
+| USB receivers | `Ingest.usb` | with `BIOWAVE_RUST_USB=1` |
+| `model_runtime` for Random Forest / Extra Trees | `ForestModel` | always |
+
+`BIOWAVE_DISABLE_RUST=1` switches all of it off. Parity tests show the Rust and Python paths give the same results. Details per component are in `docs/rust_migration/`.
+
 ## 5. Testing
 
-Run `pytest` from the repository root or from `code/`. Coverage includes BWIM v1/v2 parsing, COBS/CRC, sequencing (no loss, single loss, burst loss, reordering, duplicates, 32-bit sequence and timestamp wrap, device restart), control-protocol retries against a fake device, the wired and wireless workers against fake sources, event-to-frame labelling, gap tracking, quality reporting, participant/ID/counterbalancing rules, and the repair tool.
+Run `pytest` from the repository root or from `code/` (or `just test` for Rust and Python). Current result: 152 passed with the Rust extension, 135 passed and 17 skipped with `BIOWAVE_DISABLE_RUST=1`, 25 Rust unit tests passed. Coverage includes BWIM v1/v2 parsing, COBS/CRC, sequencing (no loss, single loss, burst loss, reordering, duplicates, 32-bit sequence and timestamp wrap, device restart), control-protocol retries against a fake device, the wired and wireless workers against fake sources, event-to-frame labelling, gap tracking, quality reporting, participant/ID/counterbalancing rules, the repair tool, model training, every saved model format, Rust-versus-Python parity, the mouse controller against a fake armband over Wi-Fi and USB, and window layout on laptop screens.
 
 Not covered by automated tests: real radio and USB timing, the IMU, and firmware behaviour on hardware.
 
@@ -325,7 +361,8 @@ Not covered by automated tests: real radio and USB timing, the IMU, and firmware
 * The latency correction is an estimate because device and host clocks are not synchronised.
 * The initial `START` at connect time can block the GUI for several seconds when retries are needed.
 * Sampling is software-timed `analogRead` at 500 Hz; hardware-timed (DMA) 1 kHz sampling is not implemented.
-* The `ESP32_S3 Setup` folder also contains the older sketch `EMG_IMU_WIFI_SETUP.ino`, which does not implement BWIM v2.
+* The `additional /ESP32_S3 Setup` folder also contains the older sketch `EMG_IMU_WIFI_SETUP/EMG_IMU_WIFI_SETUP.ino` (firmware 1.6.0), which does not implement BWIM v2.
+* The mouse controller and the Rust USB receiver have been tested against fake devices only, not yet on the real armband.
 
 ## 8. Glossary
 

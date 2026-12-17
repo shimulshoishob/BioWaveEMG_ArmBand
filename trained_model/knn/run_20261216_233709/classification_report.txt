@@ -1,0 +1,11 @@
+              precision     recall   f1-score    support
+
+  fist_close     0.6296     0.6071     0.6182         28
+        left     0.6111     0.3929     0.4783         28
+        rest     0.6512     0.7434     0.6942        113
+       right     0.4231     0.3929     0.4074         28
+          up     0.6923     0.6207     0.6545         29
+
+    accuracy                           0.6239        226
+   macro avg     0.6015     0.5514     0.5705        226
+weighted avg     0.6206     0.6239     0.6174        226

@@ -1,0 +1,132 @@
+{
+  "created_at_text": "2026-12-16 23:37:04",
+  "accuracy": 0.5176991150442478,
+  "balanced_accuracy": 0.33844762195387773,
+  "macro_f1": 0.33596053351531135,
+  "train_windows": 900,
+  "test_windows": 226,
+  "train_seconds": 0.08756075002020225,
+  "latency_ms": 0.1425166653158764,
+  "num_features": 70,
+  "model": "mlp",
+  "model_name": "Neural Network (MLP)",
+  "model_params": {
+    "hidden": 128,
+    "max_iter": 300
+  },
+  "classes": [
+    "fist_close",
+    "left",
+    "rest",
+    "right",
+    "up"
+  ],
+  "class_window_counts": {
+    "fist_close": 140,
+    "left": 141,
+    "rest": 563,
+    "right": 141,
+    "up": 141
+  },
+  "segment_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 24
+  },
+  "channel_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 4
+  },
+  "input_channels": 4,
+  "skipped_channel_segments": 0,
+  "confusion_matrix": [
+    [
+      9,
+      0,
+      15,
+      2,
+      2
+    ],
+    [
+      0,
+      3,
+      24,
+      0,
+      1
+    ],
+    [
+      7,
+      2,
+      92,
+      1,
+      11
+    ],
+    [
+      6,
+      0,
+      21,
+      1,
+      0
+    ],
+    [
+      3,
+      0,
+      14,
+      0,
+      12
+    ]
+  ],
+  "classification_report_text": "              precision     recall   f1-score    support\n\n  fist_close     0.3600     0.3214     0.3396         28\n        left     0.6000     0.1071     0.1818         28\n        rest     0.5542     0.8142     0.6595        113\n       right     0.2500     0.0357     0.0625         28\n          up     0.4615     0.4138     0.4364         29\n\n    accuracy                           0.5177        226\n   macro avg     0.4452     0.3384     0.3360        226\nweighted avg     0.4862     0.5177     0.4581        226",
+  "classification_report_dict": {
+    "fist_close": {
+      "precision": 0.36,
+      "recall": 0.32142857142857145,
+      "f1-score": 0.33962264150943394,
+      "support": 28.0
+    },
+    "left": {
+      "precision": 0.6,
+      "recall": 0.10714285714285714,
+      "f1-score": 0.18181818181818182,
+      "support": 28.0
+    },
+    "rest": {
+      "precision": 0.5542168674698795,
+      "recall": 0.8141592920353983,
+      "f1-score": 0.6594982078853047,
+      "support": 113.0
+    },
+    "right": {
+      "precision": 0.25,
+      "recall": 0.03571428571428571,
+      "f1-score": 0.0625,
+      "support": 28.0
+    },
+    "up": {
+      "precision": 0.46153846153846156,
+      "recall": 0.41379310344827586,
+      "f1-score": 0.43636363636363634,
+      "support": 29.0
+    },
+    "accuracy": 0.5176991150442478,
+    "macro avg": {
+      "precision": 0.4451510658016682,
+      "recall": 0.33844762195387773,
+      "f1-score": 0.33596053351531135,
+      "support": 226.0
+    },
+    "weighted avg": {
+      "precision": 0.48624390003854767,
+      "recall": 0.5176991150442478,
+      "f1-score": 0.45808931857857577,
+      "support": 226.0
+    }
+  },
+  "history": [],
+  "model_file": "mlp_model.joblib",
+  "run_dir": "trained_model/mlp/run_20261216_233718",
+  "model_path": "trained_model/mlp/run_20261216_233718/mlp_model.joblib",
+  "rust_export": {
+    "bwmodel": "mlp_model.bwmodel.json",
+    "onnx": "mlp_model.onnx",
+    "native_model": false,
+    "onnx_reason": "skl2onnx"
+  }
+}

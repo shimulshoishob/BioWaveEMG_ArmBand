@@ -1,0 +1,22 @@
+# Builds the optional native extension `biowave_core` (Rust, via PyO3 + maturin).
+# The Python apps in code/ do not require it: they fall back to pure Python when it is absent.
+# The wheel uses Python's stable ABI (abi3): one wheel per platform works for Python 3.9 and newer.
+#
+#   Development:  just dev        (or: code/.venv/bin/python -m maturin develop --release -m rust_core/biowave_core/Cargo.toml)
+#   Release:      just release    (scripts/build_macos.sh or scripts/build_windows.ps1; output in dist/)
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "biowave_core"
+version = "0.1.0"
+description = "Native DSP and feature extraction core for the BioWave EMG armband"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = ["numpy>=1.24"]
+
+[tool.maturin]
+manifest-path = "rust_core/biowave_core/Cargo.toml"
+module-name = "biowave_core"
+features = ["python"]

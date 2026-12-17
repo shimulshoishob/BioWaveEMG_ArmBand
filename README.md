@@ -1,575 +1,418 @@
-# ⚡ BioWave EMG & IMU Armband Platform
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0b1d2a,50:0e5e6f,100:1abc9c&height=200&section=header&text=BioWave%20EMG%20Armband&fontSize=48&fontColor=ffffff&animation=fadeIn&fontAlignY=36&desc=8-channel%20sEMG%20%2B%20IMU%20%E2%80%A2%20gesture%20recognition%20%E2%80%A2%20hands-free%20mouse%20%E2%80%A2%20ISO%209241-9&descAlignY=58&descSize=16" alt="BioWave EMG Armband banner"/>
+</p>
 
-[![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)]()
-[![Hardware](https://img.shields.io/badge/Hardware-ESP32--S3%20%2B%20BNO080%20IMU-orange.svg)](https://www.espressif.com/)
-[![Sampling Rate](https://img.shields.io/badge/Sampling-500Hz%20EMG%20%7C%20200Hz%20IMU-red.svg)]()
-[![ML Frameworks](https://img.shields.io/badge/ML-Random%20Forest%20%7C%201D--ResNet-purple.svg)]()
-[![HCI Protocol](https://img.shields.io/badge/HCI%20Standard-ISO%209241--9%20%2F%20411-green.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen.svg)]()
-[![License](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-3776AB?logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/Rust-PyO3%20%2B%20maturin-000000?logo=rust&logoColor=white" alt="Rust"/>
+  <img src="https://img.shields.io/badge/GUI-PyQt5-41CD52?logo=qt&logoColor=white" alt="PyQt5"/>
+  <img src="https://img.shields.io/badge/Firmware-ESP32--S3%20%7C%20emg--imu--2.0.0-E7352C?logo=espressif&logoColor=white" alt="Firmware"/>
+  <img src="https://img.shields.io/badge/Protocol-BWIM%20v2-ff8c00" alt="BWIM v2"/>
+  <br/>
+  <img src="https://img.shields.io/badge/Sampling-500%20Hz%20%C2%B7%208%20EMG%20%2B%203%20IMU-red" alt="Sampling"/>
+  <img src="https://img.shields.io/badge/ML-10%20models%20%C2%B7%20joblib%20%7C%20bwmodel%20%7C%20ONNX-8a2be2" alt="ML"/>
+  <img src="https://img.shields.io/badge/HCI-ISO%209241--9-2e8b57" alt="ISO 9241-9"/>
+  <img src="https://img.shields.io/badge/Tests-152%20Python%20%2B%2025%20Rust-brightgreen" alt="Tests"/>
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="Platform"/>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-teal" alt="MIT"/></a>
+</p>
 
-> **BioWave** is an end-to-end biosignal acquisition, machine learning, human-computer interface (HCI), and research experimentation platform. It captures **8-channel surface electromyography (sEMG)** and **9-DOF BNO080 IMU orientation** via wireless ESP32-S3 or USB serial, processes signals through real-time causal DSP filters, classifies gestures using Random Forest or 1D-CNN architectures, and drives adaptive human-interface devices (HID) with ISO 9241-9 validated Fitts' Law benchmarks.
-
----
-
-## 📑 Table of Contents
-
-- [✨ System Highlights](#-system-highlights)
-- [🏗️ System Architecture & Data Flow](#️-system-architecture--data-flow)
-- [💻 System Requirements](#-system-requirements)
-- [🚀 Quick Start & Installation](#-quick-start--installation)
-  - [🍏 macOS Setup (Apple Silicon M1-M4 & Intel)](#-macos-setup-apple-silicon-m1m2m3m4--intel)
-  - [🪟 Windows Setup (PowerShell & Command Prompt)](#-windows-setup-powershell--cmd)
-  - [🐧 Linux / Ubuntu Setup](#-linux--ubuntu-setup)
-- [🎮 How to Run the Applications](#-how-to-run-the-applications)
-  - [1. Main Biosignal Studio (`main.py`)](#1-main-biosignal-studio-mainpy)
-  - [2. Standalone Adaptive Mouse Controller (`mouse_controller.py`)](#2-standalone-adaptive-mouse-controller-mouse_controllerpy)
-  - [3. BioWave Lab Suite & ISO 9241-9 Task (`biowave_lab_suite.py`)](#3-biowave-lab-suite--iso-9241-9-task-biowave_lab_suitepy)
-  - [4. Synthetic EMG Simulator (`emg_simulator_app.py`)](#4-synthetic-emg-simulator-emg_simulator_apppy)
-- [🦾 Hardware & Firmware Architecture](#-hardware--firmware-architecture)
-  - [ESP32-S3 Dual-Core Firmware](#esp32-s3-dual-core-firmware)
-  - [High-Throughput Binary Packet Protocol (`BWIM`)](#high-throughput-binary-packet-protocol-bwim)
-  - [Wi-Fi Provisioning & HMAC Security](#wi-fi-provisioning--hmac-security)
-- [📊 End-to-End Workflow Guide](#-end-to-end-workflow-guide)
-- [🧠 Signal Processing & Feature Contract](#-signal-processing--feature-contract)
-  - [231-Dimensional Canonical Feature Vector](#231-dimensional-canonical-feature-vector)
-  - [Temporal Gating & Majority Vote Decision Engine](#temporal-gating--majority-vote-decision-engine)
-- [🤖 Machine Learning Models](#-machine-learning-models)
-  - [Random Forest Classifier](#random-forest-classifier)
-  - [Deep 1D-ResNet / CNN Pipeline](#deep-1d-resnet--cnn-pipeline)
-- [🧪 ISO 9241-9 Evaluation & Figures](#-iso-9241-9-evaluation--figures)
-- [🔬 Unit Testing & Quality Assurance](#-unit-testing--quality-assurance)
-- [📁 Repository File Tree](#-repository-file-tree)
-- [🛠️ Troubleshooting & Diagnostic FAQ](#️-troubleshooting--diagnostic-faq)
+<p align="center">
+  <b>BioWave</b> records surface EMG from an 8-channel ESP32-S3 armband, labels it frame by frame,<br/>
+  trains gesture classifiers, and turns live gestures into mouse control, measured with ISO 9241-9 Fitts' Law tasks.<br/>
+  The heavy real-time work (filters, features, packet receive, Random Forest) runs in <b>Rust</b>, with an automatic pure-Python fallback.
+</p>
 
 ---
 
-## ✨ System Highlights
+## 📑 Contents
+
+| | | |
+|---|---|---|
+| [✨ Highlights](#-highlights) | [🏗️ Architecture](#️-architecture) | [🗂️ Repository map](#️-repository-map) |
+| [🚀 Quick start](#-quick-start) | [🎮 The apps](#-the-apps) | [🔁 Workflow](#-end-to-end-workflow) |
+| [🦾 Firmware & protocol](#-firmware--bwim-v2-protocol) | [🧠 Signal & features](#-signal-processing--feature-contract) | [🤖 Models](#-machine-learning-models) |
+| [🦀 Rust core](#-rust-core) | [🧪 Tests](#-tests--quality) | [🛠️ Troubleshooting](#️-troubleshooting) |
+
+---
+
+## ✨ Highlights
 
 <table>
-  <tr>
-    <td width="50%">
-      <h3>📡 Real-Time Biosignal Acquisition</h3>
-      <ul>
-        <li><b>8-Channel sEMG:</b> 500 Hz high-fidelity sampling with 12-bit resolution.</li>
-        <li><b>9-DOF IMU:</b> 200 Hz fused Pitch, Roll, and Yaw orientation from Hillcrest BNO080 sensor.</li>
-        <li><b>High-Throughput Wireless:</b> Custom binary UDP streaming (<code>BWIM</code> protocol) with HMAC-SHA256 authenticated control.</li>
-        <li><b>USB Serial CDC & TCP Simulator:</b> Plug-and-play wired connectivity or simulated socket stream for offline research.</li>
-      </ul>
-    </td>
-    <td width="50%">
-      <h3>🧠 Resilient ML & HCI Core</h3>
-      <ul>
-        <li><b>231-D Feature Extraction:</b> Time-domain, spectral, entropy, band-power, and cross-channel covariance metrics.</li>
-        <li><b>Zero-Drift Shared Contract:</b> Unified feature engineering shared across training, live inference, and standalone control.</li>
-        <li><b>Adaptive Decision Engine:</b> Majority-voting action buffer (60% agreement), confidence gating, and debounce filtering.</li>
-        <li><b>ISO 9241-9 Fitts' Law Suite:</b> Full multidirectional tapping task, throughput index (bits/s), and publication-ready vector figure generation.</li>
-      </ul>
-    </td>
-  </tr>
+<tr>
+<td width="50%" valign="top">
+
+### 📡 Acquisition you can trust
+- **8 EMG channels at 500 Hz** (12-bit) + BNO08x roll / pitch / yaw
+- **BWIM v2** binary stream over **Wi-Fi (UDP)** or **USB** (COBS + CRC-16)
+- **HMAC-SHA256** signed control with one-time challenges per client
+- **Every gap is explicit:** lost frames become `Valid=0` rows with the right frame ID; nothing is invented
+
+</td>
+<td width="50%" valign="top">
+
+### 🧠 Recognition & control
+- **10 models** in one training window (Random Forest … 1D CNN)
+- Every model is saved as `.joblib` **+** `.bwmodel.json` **+** `.onnx`
+- **Mouse controller** in Python *and* as a 1.4 MB **Rust** program
+- Confidence + margin gate, 5-window vote, debounce, click refractory
+- **ISO 9241-9** tapping task, throughput, publication figures
+
+</td>
+</tr>
 </table>
 
+| ⚡ Rust vs Python (Apple Silicon) | Python | Rust | Speed-up |
+|---|---:|---:|---:|
+| 231 features, 100-sample window | 0.867 ms | 0.017 ms | **53×** |
+| Filter one 25 × 8 batch | 0.171 ms | 0.0023 ms | **74×** |
+| Decode + sequence one packet | 11.6 µs | 1.7 µs | **7×** |
+| Features + 150-tree forest (mouse) | 4.39 ms | 0.021 ms | **~200×** |
+| Mouse program memory | ~180 MB | **8 MB** | |
+
+Rust and Python give **identical** results; the parity tests check this. The numbers come from [`docs/rust_migration/`](docs/rust_migration).
+
 ---
 
-## 🏗️ System Architecture & Data Flow
+## 🏗️ Architecture
 
+```mermaid
+flowchart LR
+    subgraph HW["🦾 Hardware"]
+        A["ESP32-S3 armband<br/>8× EMG @ 500 Hz<br/>BNO08x IMU"]
+        S["EMG simulator<br/>TCP 7000 (CSV)"]
+    end
+    subgraph RX["📡 Receive (Rust or Python)"]
+        R["BWIM v1/v2 parser<br/>COBS + CRC (USB)"]
+        G["Sequencer + gap engine<br/>Valid=0 rows"]
+    end
+    subgraph CORE["⚙️ Core engine"]
+        D["Causal band-pass / notch<br/>REST/FLEX calibration"]
+        F["Window features<br/>(rf_features)"]
+        M["Model runtime<br/>Rust forest · sklearn · ONNX · PyTorch"]
+        Q["Decision engine<br/>gate · vote · debounce"]
+    end
+    subgraph APPS["🖥️ Apps"]
+        MAIN["main.py<br/>scope · collect · train"]
+        MOUSE["mouse_controller.py<br/>biowave_mouse (Rust)"]
+        LAB["biowave_lab_suite.py<br/>ISO 9241-9"]
+        GAME["gesture_game_app.py"]
+    end
+    A -- "UDP 5000 / USB 921600" --> R --> G --> D --> F --> M --> Q
+    S -- "socket://127.0.0.1:7000" --> D
+    Q --> MAIN & MOUSE
+    MAIN -- "UDP 5005" --> GAME
+    MOUSE --> LAB
+    MAIN -- "recordings" --> T[("📁 Result/")]
+    MAIN -- "models" --> TM[("📦 trained_model/")]
 ```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                   HARDWARE / SOURCE LAYER                              │
-│   ┌──────────────────────────────────────────┐    ┌────────────────────────────────┐   │
-│   │ ESP32-S3 (Dual-Core FreeRTOS)            │    │ Synthetic EMG Simulator        │   │
-│   │  • Core 1: 500 Hz Timer ADC (8CH EMG)    │    │ (emg_simulator_app.py)         │   │
-│   │  • Core 0: BNO080 IMU + UDP Streamer     │    │  • Multi-channel sine / noise  │   │
-│   └────────────────────┬─────────────────────┘    └───────────────┬────────────────┘   │
-└────────────────────────┼──────────────────────────────────────────┼────────────────────┘
-                         │ UDP `BWIM` (Port 5000/5001)              │ TCP Socket (7000)
-                         ▼                                          ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                              SHARED DSP & PIPELINE CORE                                │
-│   ┌──────────────────────────┐ ┌───────────────────────────┐ ┌──────────────────────┐  │
-│   │ realtime_pipeline.py     │ │ emg_v4_core.py            │ │ rf_features.py       │  │
-│   │ • Lock-free Ring Buffer  │ │ • Rest/Flex Calibration   │ │ • 231-D Feature      │  │
-│   │ • Stage-by-Stage Profiler│ │ • Causal Bandpass/Notch   │ │   Extraction Contract│  │
-│   │ • Discontinuity Recovery │ │ • Signal Quality Gating   │ │ • Pairwise Covariance│  │
-│   └────────────┬─────────────┘ └─────────────┬─────────────┘ └──────────┬───────────┘  │
-└────────────────┼─────────────────────────────┼──────────────────────────┼──────────────┘
-                 │                             │                          │
-                 ▼                             ▼                          ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                   APPLICATION SUITE                                    │
-│   ┌────────────────────────┐  ┌─────────────────────────┐  ┌────────────────────────┐  │
-│   │ main.py                │  │ mouse_controller.py     │  │ biowave_lab_suite.py   │  │
-│   │ • Live Oscilloscope    │  │ • Standalone HID Mouse  │  │ • ISO 9241-9 Fitts Task│  │
-│   │ • Guided Data Collect  │  │ • Majority Vote Filter  │  │ • Metric Analysis      │  │
-│   │ • RF Model Trainer     │  │ • Sub-20ms Latency      │  │ • Publication Figures  │  │
-│   │ • Live Classification  │  │ • Direct Lab Suite Link │  │ • Cross-Session Matrix │  │
-│   └────────────────────────┘  └─────────────────────────┘  └────────────────────────┘  │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
 
 ---
 
-## 💻 System Requirements
+## 🗂️ Repository map
 
-| Specification | Minimum Requirement | Recommended |
-| :--- | :--- | :--- |
-| **Operating System** | macOS 11+ (Big Sur / Monterey / Ventura / Sonoma / Sequoia), Windows 10/11 (64-bit), Ubuntu 20.04+ | macOS Sequoia (Apple Silicon) or Windows 11 |
-| **Python Version** | `Python 3.10` | `Python 3.11` or `Python 3.12` |
-| **Processor** | Dual-core 2.0 GHz | Apple Silicon (M1/M2/M3/M4) or Intel/AMD 4+ Cores |
-| **Memory (RAM)** | 4 GB | 8 GB or higher |
-| **Display** | 1280 × 800 (Auto-scroll enabled for small laptops) | 1920 × 1080 or Retina Display |
-| **Hardware Ports** | 1× USB Port (CP210x / CH340 / USB CDC) | 2.4 GHz 802.11 b/g/n Wi-Fi Router |
+Every main folder has its own README that explains what is inside and how it works.
+
+| Folder | What it holds | README |
+|---|---|---|
+| 🖥️ `code/` | All Python: apps, engine, ML, recording, theme, tests | [code](code/README.md) |
+| &nbsp;&nbsp;↳ `apps/` | The five programs you run | [apps](code/apps/README.md) |
+| &nbsp;&nbsp;↳ `core_engine/` | Packet parsing, gaps, filters, calibration, decisions | [core_engine](code/core_engine/README.md) |
+| &nbsp;&nbsp;↳ `features_ml/` | Features, model zoo, export, model loader | [features_ml](code/features_ml/README.md) |
+| &nbsp;&nbsp;↳ `recording_study/` | Continuous recorder, labelling, study rules | [recording_study](code/recording_study/README.md) |
+| &nbsp;&nbsp;↳ `look/` | Dark theme and laptop-screen fitting | [look](code/look/README.md) |
+| &nbsp;&nbsp;↳ `tests/` · `benchmarks/` · `tools/` | pytest suite, speed checks, repair and UI audit | [tests](code/tests/README.md) · [benchmarks](code/benchmarks/README.md) · [tools](code/tools/README.md) |
+| 🦀 `rust_core/` | Rust workspace: `biowave_core` + `biowave_mouse` | [rust_core](rust_core/README.md) |
+| 🔌 `additional /ESP32_S3 Setup/` | Armband firmware (V2 current, V1 legacy) | [firmware](additional%20/ESP32_S3%20Setup/README.md) |
+| 📚 `additional /` | Notebooks, 1D-ResNet experiments, demo video | [additional](additional%20/README.md) |
+| 📜 `scripts/` | Release builds for macOS and Windows | [scripts](scripts/README.md) |
+| 📖 `docs/` | System documentation and Rust migration notes | [docs](docs/README.md) |
+| 📁 `Result/` | New recordings from `main.py` | [Result](Result/README.md) |
+| 🗃️ `dataset/` | Older recordings (made before `Result/`) | [dataset](dataset/README.md) |
+| 📦 `trained_model/` | Trained models and their reports | [trained_model](trained_model/README.md) |
+| `experiment_results/`, `performance_logs/` | Lab-suite trial logs | – |
+| `justfile`, `pyproject.toml` | Task runner and Rust wheel build config | – |
 
 ---
 
-## 🚀 Quick Start & Installation
+## 🚀 Quick start
 
-Choose your operating system below for detailed setup instructions:
+> [!TIP]
+> No armband yet? Everything runs against the **EMG simulator** (`code/apps/emg_simulator_app.py`).
 
 <details open>
-<summary><b>🍏 macOS Setup (Apple Silicon M1/M2/M3/M4 & Intel)</b></summary>
-<br>
+<summary><b>🍏 macOS / 🐧 Linux</b></summary>
 
-1. **Prerequisites & Homebrew:**
-   Make sure you have Python 3.10+ installed:
-   ```bash
-   brew install python@3.12
-   ```
+```bash
+cd BioWaveEMG_ArmBand
+python3.12 -m venv code/.venv
+source code/.venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+# optional: ONNX models and building the Rust extension
+python -m pip install onnxruntime skl2onnx onnx maturin
+cp code/device_secret.example.json code/device_secret.json   # put in the same key as the firmware's secrets.h
+```
 
-2. **Clone & Create Virtual Environment:**
-   ```bash
-   cd "/path/to/BioWaveEMG_ArmBand"
-   python3.12 -m venv .venv
-   source .venv/bin/activate
-   ```
-
-3. **Install Dependencies:**
-   ```bash
-   python -m pip install --upgrade pip
-   python -m pip install -r requirements.txt
-   ```
-
-4. **Grant macOS Accessibility Permissions (CRITICAL for Mouse Controller):**
-   > [!IMPORTANT]
-   > macOS blocks applications from controlling the mouse cursor by default. 
-   > Open **System Settings** → **Privacy & Security** → **Accessibility** and ensure your **Terminal** / **iTerm2** / **IDE (VS Code / PyCharm / Antigravity)** is toggled **ON** (`Enabled`).
+> [!IMPORTANT]
+> **macOS mouse control** needs Accessibility permission: *System Settings → Privacy & Security → Accessibility* → enable your Terminal or IDE.
+> **Linux USB** needs `sudo usermod -a -G dialout $USER` (then log out and in again).
 
 </details>
 
 <details>
-<summary><b>🪟 Windows Setup (PowerShell & Command Prompt)</b></summary>
-<br>
+<summary><b>🪟 Windows (PowerShell)</b></summary>
 
-1. **Install Python:**
-   Download and install Python 3.11 or 3.12 from [python.org](https://www.python.org/downloads/).
-   > [!WARNING]
-   > Make sure to check the box **"Add python.exe to PATH"** during setup.
+```powershell
+cd C:\path\to\BioWaveEMG_ArmBand
+python -m venv code\.venv
+.\code\.venv\Scripts\Activate.ps1      # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install onnxruntime skl2onnx onnx maturin
+copy code\device_secret.example.json code\device_secret.json
+```
 
-2. **Open PowerShell as Administrator & Set Execution Policy (if needed):**
-   ```powershell
-   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-   ```
-
-3. **Create & Activate Virtual Environment:**
-   ```powershell
-   cd "C:\path\to\BioWaveEMG_ArmBand"
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   ```
-
-4. **Install Dependencies:**
-   ```powershell
-   python -m pip install --upgrade pip
-   python -m pip install -r requirements.txt
-   ```
-
-5. **Windows Firewall Rule for Wireless UDP:**
-   If Windows Defender Firewall prompts you when running UDP streaming, click **"Allow Access"** for Private Networks (Port `5000` data & `5001` control).
+Allow Python through the firewall for **private networks** (UDP 5000 for data, 5001 for control).
 
 </details>
 
 <details>
-<summary><b>🐧 Linux / Ubuntu Setup</b></summary>
-<br>
+<summary><b>🦀 Optional: build the Rust core (faster, same results)</b></summary>
 
-1. **Install System Packages & Python:**
-   ```bash
-   sudo apt update
-   sudo apt install -y python3-venv python3-pip libgl1-mesa-glx libegl1-mesa libxcb-xinerama0
-   ```
+Install Rust from [rustup.rs](https://rustup.rs) and [`just`](https://just.systems), then:
 
-2. **Serial Permissions (for USB CDC):**
-   ```bash
-   sudo usermod -a -G dialout $USER
-   # Log out and log back in for group changes to take effect
-   ```
+```bash
+just dev        # builds biowave_core into code/.venv
+just test       # Rust + Python tests
+just mouse      # builds the standalone Rust mouse program
+```
 
-3. **Create & Activate Virtual Environment:**
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   python -m pip install -r requirements.txt
-   ```
+Without Rust everything still works: the apps fall back to pure Python automatically.
+See [rust_core/README.md](rust_core/README.md).
 
 </details>
 
 ---
 
-## 🎮 How to Run the Applications
+## 🎮 The apps
 
-All applications are located in the `code/` directory.
+All apps live in [`code/apps/`](code/apps/README.md). Run them from the repository root, or with `just app <name>`.
 
-### 1. Main Biosignal Studio (`main.py`)
-The primary desktop application for live multi-channel signal visualization, sensor calibration, guided data collection, Random Forest model training, and real-time prediction monitoring.
+| App | Command | What it does |
+|---|---|---|
+| 🧪 **Biosignal Studio** | `python code/apps/main.py` | Live scope, packet tracer, calibration, guided data collection, training of 10 models, live classification |
+| 🖱️ **Mouse Controller** | `python code/apps/mouse_controller.py` | Connect → load a model → calibrate → control the cursor with gestures |
+| 📊 **Lab Suite** | `python code/apps/biowave_lab_suite.py` | ISO 9241-9 tapping task, experiment manager, analysis, figures, session comparison |
+| 🎛️ **EMG Simulator** | `python code/apps/emg_simulator_app.py` | Synthetic EMG over TCP at `socket://127.0.0.1:7000` |
+| 🎮 **Gesture Game** | `python code/apps/gesture_game_app.py` | "Lane Dash" game driven by `main.py`'s predictions (UDP 5005) |
+| 🦀 **Rust mouse** | `just run-mouse --model M.bwmodel.json --wifi IP --dry-run` | The same mouse control as a 1.4 MB program with no Python |
+
+### 🖱️ Mouse controller in short
+
+- **Armband firmware 2.x:** BWIM v2 over **Wi-Fi** (key from `code/device_secret.json`) or **USB** (*Stream: Binary*). Pick *CSV text* for the simulator. Lost packets are never classified.
+- **Any model file:** open `*_model.joblib`, `*_model.bwmodel.json` or `*_model.onnx` from `trained_model/`. Random Forest and Extra Trees run on the Rust forest, the 1D CNN on PyTorch or ONNX Runtime, the others on scikit-learn.
+- **Channel matching:** a model trained on *N* EMG channels reads channels 1…*N* of the armband. Calibration and the signal check use the same channels.
+- **Safety:** control starts **off** and switches itself off on poor signal, packet loss, disconnect or a model change. Moving the cursor into a screen corner aborts.
+
+---
+
+## 🔁 End-to-end workflow
+
+```mermaid
+flowchart LR
+    C["1 · Connect<br/>Wi-Fi or USB"] --> K["2 · Calibrate<br/>REST 3 s + FLEX 3 s"]
+    K --> R["3 · Record<br/>study protocol → Result/"]
+    R --> T["4 · Train<br/>10 models → trained_model/"]
+    T --> L["5 · Live control<br/>mouse_controller / biowave_mouse"]
+    L --> E["6 · Evaluate<br/>ISO 9241-9 lab suite"]
+```
+
+1. **Connect** in `main.py` (*Wireless configuration* or *Port configuration*).
+2. **Calibrate:** relax for 3 s, then flex for 3 s. Each electrode is rated GOOD, FAIR, POOR or NO SIGNAL.
+3. **Record** with *Data Collection*: 4 s prepare → 3 s perform → 3 s rest, 9 repetitions per gesture per hand, with timed breaks. The output goes to `Result/<ID>_day<NN>_<hands>_<UTC>/`.
+4. **Train** with *Train Model*: tick recordings and models, then compare accuracy, balanced accuracy, macro F1 and live latency side by side.
+5. **Control** the mouse with the saved model.
+6. **Evaluate** throughput and error rate with the lab suite.
+
+---
+
+## 🦾 Firmware & BWIM v2 protocol
+
+The current firmware is [`EMG_IMU_WIFI_SETUP_V2.ino`](additional%20/ESP32_S3%20Setup/EMG_IMU_WIFI_SETUP_V2/EMG_IMU_WIFI_SETUP_V2.ino) (`emg-imu-2.0.0`). Details are in the [firmware README](additional%20/ESP32_S3%20Setup/README.md).
+
+| Core | Task | Job |
+|---|---|---|
+| 1 | Acquisition (priority 3) | Reads 8 ADC channels every 2000 µs against an absolute deadline and packs 5 frames per packet |
+| 0 | IMU (priority 2) | Polls the BNO08x and publishes the latest roll / pitch / yaw |
+| 0 | Network (priority 2) | Wi-Fi state machine, signed control, UDP and USB sending |
+
+**One packet** = 28-byte header + 5 × 56-byte frames = 308 bytes, about 100 packets per second.
+
+| Header field | Type | | Frame field | Type |
+|---|---|---|---|---|
+| `magic` `"BWIM"` | char[4] | | `frameId` | u32 |
+| `version` = 2 | u8 | | `frameTimestampUs` | u64 |
+| `frameCount` = 5 | u8 | | `imuSampleId` | u32 |
+| `frameSize` = 56 | u16 | | `imuTimestampUs` | u64 |
+| `packetSequence` | u32 | | `emg[8]` (0–4095) | u16 |
+| `queueDrops`, `acqOverruns`, `sendFailures` | u32 | | `roll, pitch, yaw` | f32 |
+| `wifiReconnects` | u16 | | `imuFresh`, `flags` | u8 |
+| `headerFlags` | u16 | | `reserved` | u16 |
+
+| Link | Details |
+|---|---|
+| 📶 **Wi-Fi** | Data on UDP **5000**, control on UDP **5001**. `DISCOVER` → `HELLO\|id\|name\|mode\|ip\|imu\|streaming\|fw\|rate`. `START`, `PING` and `STOP` are signed with `HMAC-SHA256(command\|challenge\|payload)`. A challenge is tied to the sender's IP **and port**, used once, and valid for 30 s. The stream stops after 15 s without a signed keepalive. |
+| 🔌 **USB** | **921600 baud**. `USBSTART` (binary), `USBSTARTCSV` (text), `USBPING` (keepalive, 5 s timeout), `USBSTOP`, `INFO`, `PROVISION\|ssid\|pass`. A binary frame is `COBS(packet ‖ CRC-16/CCITT-FALSE) ‖ 0x00`. |
+| 🔑 **Secrets** | Copy `secrets.example.h` → `EMG_IMU_WIFI_SETUP_V2/secrets.h` and `code/device_secret.example.json` → `code/device_secret.json`, with **the same random key** in both. Both real files are gitignored. |
+
+BWIM v1 (12-byte header, 48-byte frames) is no longer sent, but every receiver still accepts it.
+
+---
+
+## 🧠 Signal processing & feature contract
+
+One shared feature extractor ([`rf_features.py`](code/features_ml/README.md), mirrored exactly in Rust) feeds training, `main.py`, the mouse controller and `biowave_mouse`.
+
+For *N* channels the vector has **15·N + N + N(N−1)/2** values:
+
+| Channels | Features | Typical use |
+|---:|---:|---|
+| 4 | 70 | 4-electrode models |
+| 8 | 156 | 8 EMG channels (current recordings) |
+| 11 | 231 | 8 EMG + 3 IMU (pilot recordings) |
+
+Per channel: **MAV, RMS, IEMG, VAR, WL, ZC, SSC, WAMP, MNF, MDF, PKF, spectral entropy, and band power at 20–60, 60–120 and 120–220 Hz**. Then *N* RMS ratios and the pairwise channel covariances.
+
+**Decision engine** (`GestureDecisionEngine`, in Python and Rust):
+
+| Stage | Default |
+|---|---|
+| Minimum confidence | 65 % |
+| Minimum margin (top-1 − top-2) | 10 points |
+| Vote window | 5 windows, most common label |
+| Consecutive agreement (debounce) | 3 windows |
+| Click refractory | 0.8 s |
+| Signal-quality gate | A POOR signal or packet loss switches control off |
+
+---
+
+## 🤖 Machine learning models
+
+| Model | Folder | Input | Engine in the mouse controller |
+|---|---|---|---|
+| Random Forest | `random_forest` | features | 🦀 Rust forest |
+| Extra Trees | `extra_trees` | features | 🦀 Rust forest |
+| SVM (RBF) / SVM (linear) | `svm_rbf` / `svm_linear` | standardised features | scikit-learn |
+| k-Nearest Neighbours | `knn` | standardised features | scikit-learn or ONNX |
+| Logistic Regression | `logistic_regression` | standardised features | scikit-learn or ONNX |
+| LDA | `lda` | features | scikit-learn or ONNX |
+| Gradient Boosting | `gradient_boosting` | features | scikit-learn or ONNX |
+| MLP | `mlp` | standardised features | scikit-learn or ONNX |
+| 1D CNN | `cnn_1d` | raw window | PyTorch or ONNX |
+
+Each run is saved in `trained_model/<model>/run_<date>_<time>/`: the model in three formats plus `training_setup.json`, `training_results.json`, `classification_report.txt`, `confusion_matrix.csv` and `training_summary.txt`. See [trained_model/README.md](trained_model/README.md).
+
+---
+
+## 🦀 Rust core
+
+```mermaid
+flowchart TB
+    subgraph rust_core
+        BC["biowave_core<br/>(PyO3 extension + Rust library)"]
+        BM["biowave_mouse<br/>(standalone program)"]
+    end
+    BC -- "import biowave_core" --> PY["Python apps in code/"]
+    BC -- "Rust crate" --> BM
+```
+
+| Module | What it does |
+|---|---|
+| `bwim_protocol.rs` | BWIM v1/v2 parser, USB COBS + CRC, HMAC signing |
+| `ring_buffer/` | UDP and USB receive threads, lock-free hand-off, `Valid=0` gap engine |
+| `dsp.rs` | Causal band-pass and notch filters, REST/FLEX calibration |
+| `features_231.rs` | The exact feature vector (realfft) |
+| `model.rs` | Loads `.bwmodel.json`; native Random Forest and Extra Trees |
+| `gating.rs` | Confidence/margin gate, vote, debounce, refractory, signal quality |
+
+Two switches: `BIOWAVE_DISABLE_RUST=1` forces pure Python, and `BIOWAVE_RUST_USB=1` turns on the Rust USB receiver (opt-in until it has been checked on the real armband). The full guide is [rust_core/README.md](rust_core/README.md).
+
+---
+
+## 🧪 Tests & quality
 
 ```bash
-# Activate your environment
-source .venv/bin/activate    # macOS / Linux
-# .\.venv\Scripts\Activate.ps1  # Windows
-
-python code/main.py
+just test                                                             # Rust + Python
+cd code && QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q   # Python only
 ```
 
-`main.py` includes a **Packet Tracer** (live packets/s, missing packets, loss %, jitter), a live **CSV row counter**, an **Options Info** window that lists every option with its current value, and a Data Collection window that follows the study protocol (4 s prepare / 3 s perform / 3 s rest cycles, 9 repetitions per class per hand, blocks of at most 30 cycles with timed breaks, and a hand-switch break). A checkpoint CSV is written at every break.
+| Mode | Result |
+|---|---|
+| With Rust | ✅ 152 passed |
+| Rust + `BIOWAVE_RUST_USB=1` | ✅ 152 passed |
+| `BIOWAVE_DISABLE_RUST=1` | ✅ 135 passed, 17 skipped |
+| No extension installed | ✅ 106 passed, 46 skipped |
+| `cargo test --workspace` | ✅ 25 passed |
 
-**Gesture Game (separate app).** The Lane Dash game no longer lives inside `main.py`:
+The suite covers packet parsing, gaps and reordering, signed control against a fake device, the Wi-Fi and USB receivers against fake firmware, labelling, the study protocol, every model file format, Rust == Python parity, a full mouse-control run over Wi-Fi, and the window layout on laptop screens. Details are in [code/tests/README.md](code/tests/README.md).
 
-```bash
-python code/gesture_game_app.py
-```
-
-`main.py` mirrors each smoothed prediction to `127.0.0.1:5005` (UDP); the game listens there. Load a model and calibrate in `main.py` first. Without it the keyboard fallback (arrows / Space / Down) still works.
+> [!NOTE]
+> Not yet checked on the real armband: the Rust USB receiver and the updated mouse controller. Real radio and USB timing are outside what the tests can cover.
 
 ---
 
-### 2. Standalone Adaptive Mouse Controller (`mouse_controller.py`)
-A fast, lightweight, and self-sufficient human-interface application that maps decoded gestures directly to mouse clicks, continuous directional tracking, and scrolling.
-
-```bash
-python code/mouse_controller.py
-```
-
-* **No Overhead:** Runs independently without loading heavy plotting canvases.
-* **Majority-Vote Action Buffer:** Filters single-window noise using a 5-window rolling vote (`60% agreement`).
-* **Instant Lab Suite Integration:** Click the **"Open Lab Suite"** button to immediately launch ISO 9241-9 benchmarks against your live connection.
-
----
-
-### 3. BioWave Lab Suite & ISO 9241-9 Task (`biowave_lab_suite.py`)
-The merged experimental suite for human factors and motor performance research:
-
-```bash
-python code/biowave_lab_suite.py
-```
-
-* **Experiment Manager:** Run matched controller trials across 4 standard conditions:
-  1. *Standard Mouse*
-  2. *EMG Mouse*
-  3. *Fixed-Step Controller*
-  4. *Adaptive Controller*
-* **ISO 9241-9 Multidirectional Tapping Task:** Standard 13-target circular tapping task with customizable target amplitude ($A$) and width ($W$).
-* **Performance Analysis:** Calculates Throughput ($TP = \frac{ID_e}{MT}$ in bits/s), Movement Time ($MT$), Error Rate ($ER$), and Target Re-entries.
-* **Publication Figures:** Preview and export publication-ready plots (PDF / PNG).
-* **Session Comparison:** Multi-session comparison matrix across dates and participants.
-
----
-
-### 4. Synthetic EMG Simulator (`emg_simulator_app.py`)
-Enables full development and testing of all desktop tools without requiring physical hardware.
-
-```bash
-python code/emg_simulator_app.py
-```
-
-**How to connect to the simulator:**
-1. In `emg_simulator_app.py`, select **TCP Server (Recommended)** and click **Start Simulator** (Default port: `7000`).
-2. In `main.py` or `mouse_controller.py`, set connection type to **TCP / IP** and enter:
-   ```text
-   socket://127.0.0.1:7000
-   ```
-3. Click **Connect** to begin streaming synthetic 8-channel EMG data.
-
----
-
-## 🦾 Hardware & Firmware Architecture
-
-### ESP32-S3 Dual-Core Firmware
-The ESP32-S3 firmware is located at [`ESP32_S3 Setup/EMG_IMU_WIFI_SETUP.ino`](file:///Users/shimulkumarshoishob/Documents/CAPSTON_PROJECT/AntiGravity_IDE/BioWaveEMG_ArmBand/ESP32_S3%20Setup/EMG_IMU_WIFI_SETUP.ino). It leverages FreeRTOS dual-core multitasking:
-
-* **Core 1 (Time-Critical Acquisition):** Hardware timer interrupt triggering synchronous 8-channel analog sampling via ADC at exactly **500 Hz** (2 ms period).
-* **Core 0 (Sensors, Comm & Network):** SPI/I2C communication with Hillcrest BNO080 IMU at **200 Hz**, USB serial command parser, Wi-Fi packet assembly, and low-latency UDP broadcast.
-
-### High-Throughput Binary Packet Protocol (`BWIM`)
-To eliminate transmission overhead, frames are batched (5 frames per packet):
-
-| Field | Type | Size | Description |
-| :--- | :--- | :--- | :--- |
-| **Magic** | `char[4]` | 4 Bytes | Protocol identifier: `"BWIM"` |
-| **Version** | `uint8_t` | 1 Byte | Protocol version (currently `1`) |
-| **Frame Count** | `uint8_t` | 1 Byte | Number of frames in payload (default: `5`) |
-| **Frame Size** | `uint16_t` | 2 Bytes | Size of each sub-frame (default: `48` bytes) |
-| **Sequence** | `uint32_t` | 4 Bytes | Monotonically increasing packet sequence counter |
-| **Frame Payload** | `Frame[5]` | 240 Bytes | 5 consecutive 48-byte frames |
-
-#### 48-Byte Frame Payload Structure:
-```text
-┌─────────────────────────┬──────────┬───────────────────────────────────────────┐
-│ Field                   │ Type     │ Description                               │
-├─────────────────────────┼──────────┼───────────────────────────────────────────┤
-│ frameId                 │ uint32_t │ Frame index counter                       │
-│ frameTimestampUs        │ uint32_t │ Microsecond acquisition timestamp         │
-│ imuSampleId             │ uint32_t │ IMU sequence identifier                   │
-│ imuTimestampUs          │ uint32_t │ IMU sample timestamp                      │
-│ emg[8]                  │ uint16_t │ 8 raw EMG ADC values (0–4095)             │
-│ roll, pitch, yaw        │ float[3] │ Fused Euler orientation angles (degrees)  │
-│ imuFresh                │ uint8_t  │ 1 if new IMU sample, 0 if repeated        │
-│ reserved[3]             │ uint8_t  │ 3-byte boundary alignment padding         │
-└─────────────────────────┴──────────┴───────────────────────────────────────────┘
-```
-
-### Wi-Fi Provisioning & HMAC Security
-* **USB Provisioning:** Connect the ESP32-S3 via USB and send AT commands over serial at `115200` baud:
-  ```text
-  SET_WIFI:YourSSID,YourPassword
-  ```
-* **HMAC-SHA256 Challenge-Response:** Commands sent over UDP port `5001` (e.g., `START_STREAM`, `STOP_STREAM`) must include an HMAC-SHA256 signature calculated with the shared `DEVICE_ACCESS_KEY` configured in the firmware.
-
----
-
-## 📊 End-to-End Workflow Guide
-
-Follow this 7-step guide to take your project from raw signals to real-time control:
-
-```
-Step 1: Connect Device   ──► Step 2: Calibrate Baselines ──► Step 3: Record Dataset
-                                                                    │
-Step 6: Live Control     ◄── Step 5: Validate Artifact   ◄── Step 4: Train Model
-        │
-Step 7: ISO 9241-9 Benchmarks
-```
-
-1. **Connect Device:**
-   Launch `main.py`, select your COM Port (or UDP Wi-Fi), and click **Connect**.
-2. **Channel Baseline Calibration:**
-   Hold arms in a relaxed state (Rest Baseline for 3s), followed by isometric contraction (Flex Baseline for 3s). The software computes SNR, baseline mean, variance, and flags dead/noisy electrodes.
-3. **Guided Data Collection:**
-   Choose gestures (e.g., *Rest, Fist Close, Left, Right, Up, Down*), set repetitions (e.g., 5-10 reps), contraction duration (e.g., 2.5s), and rest duration (2.0s). Save recording bundles to `dataset/`.
-4. **Train Random Forest Model:**
-   Select recorded CSV datasets, set window size (e.g., `200 ms` / 100 samples) and stride (e.g., `50 ms` / 25 samples). Train the classifier and inspect the Confusion Matrix and Classification Report.
-5. **Model Verification:**
-   The training pipeline produces a `.joblib` bundle in `trained_model/` containing metadata, channel count, class names, feature definitions, and calibration parameters.
-6. **Live Real-Time Inference:**
-   Load the `.joblib` model into `main.py` or `mouse_controller.py`. Verify live classification probabilities and smooth mouse cursor tracking.
-7. **Empirical Evaluation (ISO 9241-9):**
-   Launch `biowave_lab_suite.py`, run multi-directional tapping experiments across controller conditions, and generate publication-ready performance curves.
-
----
-
-## 🧠 Signal Processing & Feature Contract
-
-### 231-Dimensional Canonical Feature Vector
-Feature extraction is standardized across the entire ecosystem via `code/rf_features.py`. For an 11-channel input (8 EMG + 3 IMU), the feature vector dimension is calculated as:
-
-$$\text{Total Features} = (N \times 15) + N + \frac{N(N - 1)}{2} = 165 + 11 + 55 = 231$$
-
-For each channel, 15 time & spectral features are extracted:
-1. **MAV** – Mean Absolute Value
-2. **RMS** – Root Mean Square
-3. **IEMG** – Integrated EMG
-4. **VAR** – Variance
-5. **WL** – Waveform Length
-6. **ZC** – Zero Crossing Rate
-7. **SSC** – Slope Sign Change Rate
-8. **WAMP** – Willison Amplitude
-9. **MNF** – Mean Frequency
-10. **MDF** – Median Frequency
-11. **PKF** – Peak Frequency
-12. **SE** – Spectral Entropy
-13. **BP1** – Band Power (20–60 Hz)
-14. **BP2** – Band Power (60–120 Hz)
-15. **BP3** – Band Power (120–220 Hz)
-
-Plus $N$ **RMS Ratio** features and $\frac{N(N-1)}{2}$ **Pairwise Channel Covariance** features.
-
-### Temporal Gating & Majority Vote Decision Engine
-To eliminate accidental clicks and motion jitter, `code/emg_v4_core.py` and `code/mouse_controller.py` enforce a multi-tier safety pipeline:
-
-* **Confidence Gate:** Rejects predictions below `EMG_CONFIDENCE_THRESHOLD` (default: `0.75`).
-* **Majority Vote Buffer:** Requires at least 3 out of 5 consecutive predictions (`60%`) to agree before an action is dispatched.
-* **Click Refractory Period:** Prevents accidental double-clicks with an enforced 250 ms debounce hold.
-
----
-
-## 🤖 Machine Learning Models
-
-### Random Forest Classifier
-* **Fast & Interpretable:** Sub-millisecond CPU inference latency, making it ideal for 50 Hz control loops.
-* **Auto-Tuned Ensembles:** 100 decision trees with Gini impurity splitting and bootstrap aggregation.
-* **Export Artifacts:** Saved under `trained_model/rf_training_<timestamp>/` with full metadata JSON, confusion matrices, and metrics.
-
-### Deep 1D-ResNet / CNN Pipeline
-Located in [`EMG_1D_CNN/`](file:///Users/shimulkumarshoishob/Documents/CAPSTON_PROJECT/AntiGravity_IDE/BioWaveEMG_ArmBand/EMG_1D_CNN), this pipeline allows training deep 1D Residual Networks directly on raw multi-channel temporal waveforms without manual feature engineering.
-
-* **Architecture:** 1D Convolutional blocks with batch normalization, ReLU activation, residual skip connections, and global average pooling.
-* **Jupyter Notebook:** Explore training in [`EMG_1D_CNN/1D_ResNet.ipynb`](file:///Users/shimulkumarshoishob/Documents/CAPSTON_PROJECT/AntiGravity_IDE/BioWaveEMG_ArmBand/EMG_1D_CNN/1D_ResNet.ipynb).
-
----
-
-## 🧪 ISO 9241-9 Evaluation & Figures
-
-The BioWave platform implements the standard ISO 9241-9 (ISO 9241-411) multi-directional discrete pointing task.
-
-```
-       ○ 13       ○ 1
-   ○ 12               ○ 2
- ○ 11                   ○ 3
-○ 10          +          ○ 4    <── Circle of Targets
- ○ 9                    ○ 5
-   ○ 8                ○ 6
-       ○ 7        ○ 6
-```
-
-### Key Performance Metrics Computed:
-* **Effective Index of Difficulty ($ID_e$):**
-  $$ID_e = \log_2\left(\frac{A_e}{4.133 \times SD_x} + 1\right)$$
-* **Throughput ($TP$ in bits/second):**
-  $$TP = \frac{ID_e}{MT}$$
-* **Path Efficiency & Target Re-entries:** Quantifies cursor wandering and overshoot during gesture-driven navigation.
-
----
-
-## 🔬 Unit Testing & Quality Assurance
-
-All critical DSP algorithms, ring buffers, temporal gates, and feature extractors are covered by unit tests.
-
-Run the test suite using Python's built-in `unittest`:
-
-```bash
-# Run all core DSP and feature tests
-PYTHONPATH=code python3 -m unittest discover -s code/tests -p "*.py"
-```
-
-Or run directly:
-```bash
-PYTHONPATH=code python3 code/tests/test_emg_v4_core.py
-```
-
----
-
-## 📁 Repository File Tree
-
-```text
-BioWaveEMG_ArmBand/
-├── README.md                              # Main documentation & setup guide
-├── requirements.txt                       # Python dependencies
-├── LICENSE                                # Open-source MIT license
-├── ESP32_S3 Setup/
-│   └── EMG_IMU_WIFI_SETUP.ino             # FreeRTOS 500Hz EMG + 200Hz IMU firmware
-├── code/
-│   ├── main.py                            # Full Biosignal Studio (Data collect, Train, Plot)
-│   ├── mouse_controller.py                # Standalone Adaptive Mouse Controller
-│   ├── biowave_lab_suite.py               # ISO 9241-9 Task, Experiment Manager & Figures
-│   ├── emg_simulator_app.py               # Synthetic Multi-Channel EMG TCP Simulator
-│   ├── emg_v4_core.py                     # Causal DSP filters, calibration & safety core
-│   ├── realtime_pipeline.py               # Lock-free Sample Ring Buffer & Profiler
-│   ├── rf_features.py                     # 231-D Canonical Feature Extraction Contract
-│   ├── app_theme.py                       # Cross-platform Dark Theme & HiDPI scaling
-│   └── tests/
-│       └── test_emg_v4_core.py            # Unit tests for core mathematical modules
-├── dataset/                               # Structured CSV data bundles & metadata
-├── trained_model/                         # Exported .joblib models & evaluation reports
-├── EMG_1D_CNN/
-│   └── 1D_ResNet.ipynb                    # Deep Learning 1D-ResNet training pipeline
-├── updated_emg_sensor_and_dataset_analyser.ipynb # Exploratory data analysis notebook
-└── RoboticArm_Capstone-B_FALL-26.mp4      # Demo video of robotic arm & EMG integration
-```
-
----
-
-## 🛠️ Troubleshooting & Diagnostic FAQ
+## 🛠️ Troubleshooting
 
 <details>
-<summary><b>❓ macOS: Mouse cursor does not move when running <code>mouse_controller.py</code></b></summary>
-<br>
+<summary><b>The cursor does not move (macOS)</b></summary>
 
-* **Root Cause:** macOS requires explicit Accessibility permissions for applications controlling the cursor.
-* **Fix:** Open **System Settings** → **Privacy & Security** → **Accessibility**. Ensure your **Terminal** or IDE application is checked and granted access. Restart the terminal after granting permissions.
-
+Grant Accessibility permission to the Terminal or IDE (*System Settings → Privacy & Security → Accessibility*) and restart it.
 </details>
 
 <details>
-<summary><b>❓ Windows: <code>Activate.ps1 cannot be loaded because running scripts is disabled</code></b></summary>
-<br>
+<summary><b>Wi-Fi connects but no data arrives</b></summary>
 
-* **Root Cause:** PowerShell execution policy restricts script execution by default.
-* **Fix:** Run this command in PowerShell:
-  ```powershell
-  Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-  ```
-
+- The PC and the armband must be on the same 2.4 GHz network.
+- Allow Python through the firewall for UDP 5000 and 5001.
+- `code/device_secret.json` must hold the **same key** as the firmware's `secrets.h`. The apps refuse an empty, placeholder or short (under 16 characters) key.
 </details>
 
 <details>
-<summary><b>❓ UDP Stream shows 0 packets received or connects but hangs</b></summary>
-<br>
+<summary><b>USB connects but nothing streams</b></summary>
 
-* **Root Cause:** Local firewall blocking incoming UDP broadcast packets on port `5000` or `5001`.
-* **Fix:** 
-  - Ensure your PC and ESP32-S3 are connected to the same 2.4 GHz Wi-Fi router.
-  - Temporarily allow Python through the Windows Defender / macOS Firewall for private networks.
-  - Check the `DEVICE_ACCESS_KEY` in `main.py` matches the key configured in `EMG_IMU_WIFI_SETUP.ino`.
-
+Use **921600 baud** and *Stream: Binary* with firmware 2.x. The app sends `USBSTART` and then a `USBPING` every 2 s. For the simulator, choose *CSV text* and `socket://127.0.0.1:7000`.
 </details>
 
 <details>
-<summary><b>❓ Model loading error: <code>Feature count mismatch (Expected 231, got X)</code></b></summary>
-<br>
+<summary><b>"Model needs N features, the stream gives M"</b></summary>
 
-* **Root Cause:** The loaded model was trained on a different channel configuration (e.g. 8 EMG-only channels = 156 features vs 8 EMG + 3 IMU channels = 231 features).
-* **Fix:** Ensure that the input channel count configured in the app matches the channel count in the model's `training_setup.json`.
-
+The model was trained on a different channel count. A model with *N* EMG channels works on any stream with at least *N* EMG channels. It cannot use more channels than the stream has.
 </details>
 
 <details>
-<summary><b>❓ PyQt5 error: <code>Could not find the Qt platform plugin "cocoa" / "windows"</code></b></summary>
-<br>
+<summary><b>Qt platform plugin "cocoa" / "windows" not found</b></summary>
 
-* **Fix:** Reinstall PyQt5 cleanly inside your active virtual environment:
-  ```bash
-  pip uninstall -y PyQt5 PyQt5-Qt5 PyQt5-sip
-  pip install PyQt5
-  ```
-
+```bash
+pip uninstall -y PyQt5 PyQt5-Qt5 PyQt5-sip && pip install PyQt5
+```
 </details>
 
 ---
 
-## 📄 Citation & License
+## 📄 License & citation
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+MIT, see [LICENSE](LICENSE).
 
-If you use BioWave in your academic research, please cite:
 ```bibtex
 @misc{biowave2026,
-  title={BioWave: Real-Time sEMG and IMU Human-Computer Interface and ISO 9241-9 Research Platform},
-  author={BioWave Team},
-  year={2026},
-  howpublished={\url{https://github.com/shimulshoishob/BioWaveEMG_ArmBand}}
+  title  = {BioWave: Real-Time sEMG and IMU Human-Computer Interface and ISO 9241-9 Research Platform},
+  author = {BioWave Team},
+  year   = {2026},
+  howpublished = {\url{https://github.com/shimulshoishob/BioWaveEMG_ArmBand}}
 }
 ```
 
-## Recording format (BWIM v2, continuous capture)
-
-* **Secrets.** Copy `ESP32_S3 Setup/secrets.example.h` to `secrets.h` and `code/device_secret.example.json` to
-  `code/device_secret.json`, using the same long random key in both (both real files are gitignored). The firmware will
-  not compile, and the app will not connect, while the placeholder key is in use.
-* **What a session writes** (folder `<ID>_day<NN>_<hand-order>_<UTC>`, e.g. `S03_day01_left-right_20261103T012608Z`):
-  `signals_*.csv` (every device frame, raw ADC counts, labelled by device frame ID), `events_*.csv` (phase changes with the
-  resolved frame IDs), `quality_*.json` (packets, gaps, device counters, clipping, expected vs actual frames),
-  `metadata_*.json` / `.txt`, and `raw_*.bin` (the unlabelled frame stream the other files are derived from).
-* **Gaps are explicit.** Frames that never arrived are rows with `Valid=0`, NaN channels and the correct frame ID;
-  device timestamps are never invented (`-1`). Label edges switch at an exact frame.
-* **Pilot data.** `python code/tools/repair_sessions.py` writes repaired copies of `dataset/` to `dataset_repaired/`
-  (never in place, pseudonymous names, marked `pilot`).
-* **Tests.** `pytest` (from the repository root or `code/`).
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:1abc9c,100:0b1d2a&height=100&section=footer" alt="footer"/>
+</p>

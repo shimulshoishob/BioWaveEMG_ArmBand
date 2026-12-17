@@ -1,0 +1,133 @@
+{
+  "created_at_text": "2026-12-16 23:37:04",
+  "accuracy": 0.7168141592920354,
+  "balanced_accuracy": 0.6525328043942631,
+  "macro_f1": 0.6587297473616103,
+  "train_windows": 900,
+  "test_windows": 226,
+  "train_seconds": 8.182416833995376,
+  "latency_ms": 42.285424998650946,
+  "num_features": 70,
+  "model": "gradient_boosting",
+  "model_name": "Gradient Boosting",
+  "model_params": {
+    "max_iter": 200,
+    "learning_rate": 0.1,
+    "max_depth": 6
+  },
+  "classes": [
+    "fist_close",
+    "left",
+    "rest",
+    "right",
+    "up"
+  ],
+  "class_window_counts": {
+    "fist_close": 140,
+    "left": 141,
+    "rest": 563,
+    "right": 141,
+    "up": 141
+  },
+  "segment_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 24
+  },
+  "channel_count_by_file": {
+    "dataset/S01_day01_left_20261216T173406Z/signals_S01_day01_left_20261216T173406Z.csv": 4
+  },
+  "input_channels": 4,
+  "skipped_channel_segments": 0,
+  "confusion_matrix": [
+    [
+      18,
+      0,
+      7,
+      1,
+      2
+    ],
+    [
+      0,
+      21,
+      4,
+      3,
+      0
+    ],
+    [
+      6,
+      2,
+      93,
+      4,
+      8
+    ],
+    [
+      6,
+      1,
+      11,
+      10,
+      0
+    ],
+    [
+      3,
+      1,
+      5,
+      0,
+      20
+    ]
+  ],
+  "classification_report_text": "              precision     recall   f1-score    support\n\n  fist_close     0.5455     0.6429     0.5902         28\n        left     0.8400     0.7500     0.7925         28\n        rest     0.7750     0.8230     0.7983        113\n       right     0.5556     0.3571     0.4348         28\n          up     0.6667     0.6897     0.6780         29\n\n    accuracy                           0.7168        226\n   macro avg     0.6765     0.6525     0.6587        226\nweighted avg     0.7135     0.7168     0.7113        226",
+  "classification_report_dict": {
+    "fist_close": {
+      "precision": 0.5454545454545454,
+      "recall": 0.6428571428571429,
+      "f1-score": 0.5901639344262295,
+      "support": 28.0
+    },
+    "left": {
+      "precision": 0.84,
+      "recall": 0.75,
+      "f1-score": 0.7924528301886793,
+      "support": 28.0
+    },
+    "rest": {
+      "precision": 0.775,
+      "recall": 0.8230088495575221,
+      "f1-score": 0.7982832618025751,
+      "support": 113.0
+    },
+    "right": {
+      "precision": 0.5555555555555556,
+      "recall": 0.35714285714285715,
+      "f1-score": 0.43478260869565216,
+      "support": 28.0
+    },
+    "up": {
+      "precision": 0.6666666666666666,
+      "recall": 0.6896551724137931,
+      "f1-score": 0.6779661016949152,
+      "support": 29.0
+    },
+    "accuracy": 0.7168141592920354,
+    "macro avg": {
+      "precision": 0.6765353535353534,
+      "recall": 0.6525328043942631,
+      "f1-score": 0.6587297473616103,
+      "support": 226.0
+    },
+    "weighted avg": {
+      "precision": 0.7135248502726379,
+      "recall": 0.7168141592920354,
+      "f1-score": 0.7113018052457487,
+      "support": 226.0
+    }
+  },
+  "history": [],
+  "model_file": "gradient_boosting_model.joblib",
+  "run_dir": "trained_model/gradient_boosting/run_20261216_233718",
+  "model_path": "trained_model/gradient_boosting/run_20261216_233718/gradient_boosting_model.joblib",
+  "rust_export": {
+    "bwmodel": "gradient_boosting_model.bwmodel.json",
+    "onnx": "gradient_boosting_model.onnx",
+    "native_model": false,
+    "onnx_reason": "skl2onnx"
+  }
+}
