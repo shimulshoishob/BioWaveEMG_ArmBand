@@ -1,0 +1,10 @@
+Model: Neural Network (MLP)
+Run Folder: trained_model/mlp/run_20261221_004200
+Model File: trained_model/mlp/run_20261221_004200/mlp_model.joblib
+Recordings: 1 file(s) | Split: segments
+Accuracy: 0.9541 | Balanced accuracy: 0.9266 | Macro F1: 0.9315
+Train windows: 4882 | Test windows: 1221
+Training time: 0.8 s | Prediction time: 0.24 ms per window
+Window: 300 ms (150 samples) | Stride: 50 ms (25 samples) | Edge trim: 500 ms
+Input channels: 8
+Classes: double_fist_close, down, fist_close, left, pinch_thumb_index, rest, right, thumbs_up, up, victory_sign

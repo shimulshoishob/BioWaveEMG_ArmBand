@@ -1,0 +1,16 @@
+                   precision     recall   f1-score    support
+
+double_fist_close     0.8667     0.6894     0.7679        132
+             down     0.4620     0.8144     0.5896         97
+       fist_close     0.5875     0.7344     0.6528         64
+             left     0.3529     0.1463     0.2069        123
+pinch_thumb_index     0.0000     0.0000     0.0000         32
+             rest     0.8993     0.8634     0.8810        476
+            right     0.3939     0.5909     0.4727         66
+        thumbs_up     0.4808     0.7576     0.5882         33
+               up     0.7030     0.5420     0.6121        131
+     victory_sign     0.6463     0.7910     0.7114         67
+
+         accuracy                           0.6830       1221
+        macro avg     0.5392     0.5930     0.5483       1221
+     weighted avg     0.6925     0.6830     0.6745       1221

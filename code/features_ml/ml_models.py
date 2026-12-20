@@ -532,9 +532,9 @@ def _p(key, label, kind, default, lo=0, hi=1_000_000, step=1, choices=(), tip=""
 MODEL_SPECS = {s.key: s for s in [
     ModelSpec("random_forest", "Random Forest", "random_forest", "Ensemble of trees", "features",
               "Robust, fast to train and to run; a strong default for EMG features.",
-              (_p("n_estimators", "Trees", "int", 150, 20, 2000, 10, tip="Fewer trees = faster live prediction."),
-               _p("max_depth", "Max depth (0 = none)", "int", 16, 0, 200),
-               _p("min_samples_leaf", "Min samples per leaf", "int", 2, 1, 50))),
+              (_p("n_estimators", "Trees", "int", 300, 20, 2000, 10, tip="Fewer trees = faster live prediction."),
+               _p("max_depth", "Max depth (0 = none)", "int", 0, 0, 200),
+               _p("min_samples_leaf", "Min samples per leaf", "int", 1, 1, 50))),
     ModelSpec("extra_trees", "Extra Trees", "extra_trees", "Ensemble of trees", "features",
               "Like Random Forest with randomised splits; often faster and similarly accurate.",
               (_p("n_estimators", "Trees", "int", 200, 20, 2000, 10),
@@ -574,6 +574,8 @@ MODEL_SPECS = {s.key: s for s in [
               requires="torch", install_hint="PyTorch is not installed: run  pip install torch"),
 ]}
 DEFAULT_MODEL_KEY = "random_forest"
+# Models ticked when the Model Training window opens (SVM RBF scored best: 98.6%).
+DEFAULT_MODEL_KEYS = ("random_forest", "svm_rbf")
 
 
 def build_estimator(spec: ModelSpec, params: dict, *, n_classes: int, n_channels: int, window_samples: int,

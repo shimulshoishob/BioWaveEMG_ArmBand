@@ -1,0 +1,258 @@
+{
+  "created_at_text": "2026-12-21 00:35:47",
+  "accuracy": 0.7133497133497133,
+  "balanced_accuracy": 0.6119955111652072,
+  "macro_f1": 0.5811623861209083,
+  "train_windows": 4525,
+  "test_windows": 1221,
+  "train_seconds": 15.124215541989543,
+  "latency_ms": 69.1064833314158,
+  "num_features": 156,
+  "model": "gradient_boosting",
+  "model_name": "Gradient Boosting",
+  "model_params": {
+    "max_iter": 200,
+    "learning_rate": 0.1,
+    "max_depth": 6
+  },
+  "classes": [
+    "double_fist_close",
+    "down",
+    "fist_close",
+    "left",
+    "pinch_thumb_index",
+    "rest",
+    "right",
+    "thumbs_up",
+    "up",
+    "victory_sign"
+  ],
+  "class_window_counts": {
+    "double_fist_close": 297,
+    "down": 295,
+    "fist_close": 276,
+    "left": 268,
+    "pinch_thumb_index": 271,
+    "rest": 3194,
+    "right": 275,
+    "thumbs_up": 298,
+    "up": 292,
+    "victory_sign": 280
+  },
+  "segment_count_by_file": {
+    "/Users/shimulkumarshoishob/Documents/CAPSTONE/signals_S001_day01_right_20261220T170807Z.csv": 398
+  },
+  "channel_count_by_file": {
+    "/Users/shimulkumarshoishob/Documents/CAPSTONE/signals_S001_day01_right_20261220T170807Z.csv": 8
+  },
+  "input_channels": 8,
+  "skipped_channel_segments": 202,
+  "confusion_matrix": [
+    [
+      97,
+      0,
+      17,
+      0,
+      0,
+      17,
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      95,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      22,
+      0,
+      41,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      98,
+      0,
+      16,
+      0,
+      1,
+      0,
+      8,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      30,
+      0,
+      0,
+      0,
+      2
+    ],
+    [
+      0,
+      0,
+      1,
+      23,
+      1,
+      428,
+      0,
+      0,
+      0,
+      23
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      34,
+      0,
+      26,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      28,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      46,
+      0,
+      82,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      1,
+      0,
+      16,
+      0,
+      0,
+      0,
+      50
+    ]
+  ],
+  "classification_report_text": "                   precision     recall   f1-score    support\n\ndouble_fist_close     0.8151     0.7348     0.7729        132\n             down     0.4922     0.9794     0.6552         97\n       fist_close     0.6949     0.6406     0.6667         64\n             left     0.3810     0.1301     0.1939        123\npinch_thumb_index     0.0000     0.0000     0.0000         32\n             rest     0.8458     0.8992     0.8717        476\n            right     0.4250     0.5152     0.4658         66\n        thumbs_up     0.7568     0.8485     0.8000         33\n               up     0.7593     0.6260     0.6862        131\n     victory_sign     0.6579     0.7463     0.6993         67\n\n         accuracy                           0.7133       1221\n        macro avg     0.5828     0.6120     0.5812       1221\n     weighted avg     0.6928     0.7133     0.6887       1221",
+  "classification_report_dict": {
+    "double_fist_close": {
+      "precision": 0.8151260504201681,
+      "recall": 0.7348484848484849,
+      "f1-score": 0.7729083665338645,
+      "support": 132.0
+    },
+    "down": {
+      "precision": 0.49222797927461137,
+      "recall": 0.979381443298969,
+      "f1-score": 0.6551724137931034,
+      "support": 97.0
+    },
+    "fist_close": {
+      "precision": 0.6949152542372882,
+      "recall": 0.640625,
+      "f1-score": 0.6666666666666666,
+      "support": 64.0
+    },
+    "left": {
+      "precision": 0.38095238095238093,
+      "recall": 0.13008130081300814,
+      "f1-score": 0.19393939393939394,
+      "support": 123.0
+    },
+    "pinch_thumb_index": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 32.0
+    },
+    "rest": {
+      "precision": 0.8458498023715415,
+      "recall": 0.8991596638655462,
+      "f1-score": 0.8716904276985743,
+      "support": 476.0
+    },
+    "right": {
+      "precision": 0.425,
+      "recall": 0.5151515151515151,
+      "f1-score": 0.4657534246575342,
+      "support": 66.0
+    },
+    "thumbs_up": {
+      "precision": 0.7567567567567568,
+      "recall": 0.8484848484848485,
+      "f1-score": 0.8,
+      "support": 33.0
+    },
+    "up": {
+      "precision": 0.7592592592592593,
+      "recall": 0.6259541984732825,
+      "f1-score": 0.6861924686192469,
+      "support": 131.0
+    },
+    "victory_sign": {
+      "precision": 0.6578947368421053,
+      "recall": 0.746268656716418,
+      "f1-score": 0.6993006993006993,
+      "support": 67.0
+    },
+    "accuracy": 0.7133497133497133,
+    "macro avg": {
+      "precision": 0.5827982220114112,
+      "recall": 0.6119955111652072,
+      "f1-score": 0.5811623861209083,
+      "support": 1221.0
+    },
+    "weighted avg": {
+      "precision": 0.6927631949276326,
+      "recall": 0.7133497133497133,
+      "f1-score": 0.6887023509384113,
+      "support": 1221.0
+    }
+  },
+  "history": [],
+  "model_file": "gradient_boosting_model.joblib",
+  "run_dir": "trained_model/gradient_boosting/run_20261221_003614",
+  "model_path": "trained_model/gradient_boosting/run_20261221_003614/gradient_boosting_model.joblib",
+  "rust_export": {
+    "bwmodel": "gradient_boosting_model.bwmodel.json",
+    "onnx": null,
+    "native_model": false,
+    "onnx_reason": "converter not installed (skl2onnx)"
+  }
+}

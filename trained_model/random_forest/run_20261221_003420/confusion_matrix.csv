@@ -1,0 +1,11 @@
+actual/predicted,double_fist_close,down,fist_close,left,pinch_thumb_index,rest,right,thumbs_up,up,victory_sign
+double_fist_close,94,0,23,0,0,14,0,1,0,0
+down,0,87,0,10,0,0,0,0,0,0
+fist_close,13,0,50,0,0,1,0,0,0,0
+left,0,99,0,21,0,0,0,3,0,0
+pinch_thumb_index,0,0,0,0,0,24,0,0,1,7
+rest,0,0,0,26,0,425,0,3,0,22
+right,0,0,0,0,0,5,37,0,24,0
+thumbs_up,0,0,0,0,0,0,0,33,0,0
+up,0,0,0,0,0,0,63,0,67,1
+victory_sign,0,0,17,0,0,2,0,0,6,42

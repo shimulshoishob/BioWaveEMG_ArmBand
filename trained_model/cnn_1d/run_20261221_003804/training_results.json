@@ -1,0 +1,411 @@
+{
+  "created_at_text": "2026-12-21 00:35:47",
+  "accuracy": 0.7059787059787059,
+  "balanced_accuracy": 0.5841355066637056,
+  "macro_f1": 0.5627007205428678,
+  "train_windows": 4525,
+  "test_windows": 1221,
+  "train_seconds": 108.90104349999456,
+  "latency_ms": 0.6647638666133086,
+  "num_features": 156,
+  "model": "cnn1d",
+  "model_name": "1D CNN (deep learning)",
+  "model_params": {
+    "epochs": 30,
+    "batch_size": 128,
+    "lr": 0.001,
+    "filters": 32,
+    "dropout": 0.3
+  },
+  "classes": [
+    "double_fist_close",
+    "down",
+    "fist_close",
+    "left",
+    "pinch_thumb_index",
+    "rest",
+    "right",
+    "thumbs_up",
+    "up",
+    "victory_sign"
+  ],
+  "class_window_counts": {
+    "double_fist_close": 297,
+    "down": 295,
+    "fist_close": 276,
+    "left": 268,
+    "pinch_thumb_index": 271,
+    "rest": 3194,
+    "right": 275,
+    "thumbs_up": 298,
+    "up": 292,
+    "victory_sign": 280
+  },
+  "segment_count_by_file": {
+    "/Users/shimulkumarshoishob/Documents/CAPSTONE/signals_S001_day01_right_20261220T170807Z.csv": 398
+  },
+  "channel_count_by_file": {
+    "/Users/shimulkumarshoishob/Documents/CAPSTONE/signals_S001_day01_right_20261220T170807Z.csv": 8
+  },
+  "input_channels": 8,
+  "skipped_channel_segments": 202,
+  "confusion_matrix": [
+    [
+      80,
+      0,
+      29,
+      0,
+      0,
+      17,
+      0,
+      6,
+      0,
+      0
+    ],
+    [
+      0,
+      95,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      13,
+      0,
+      47,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      78,
+      0,
+      32,
+      0,
+      6,
+      0,
+      7,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      12,
+      12,
+      0,
+      0,
+      5,
+      3
+    ],
+    [
+      0,
+      0,
+      0,
+      23,
+      21,
+      413,
+      0,
+      1,
+      0,
+      18
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      6,
+      3,
+      41,
+      0,
+      16,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      33,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      26,
+      0,
+      99,
+      6
+    ],
+    [
+      0,
+      0,
+      1,
+      0,
+      2,
+      17,
+      1,
+      0,
+      3,
+      43
+    ]
+  ],
+  "classification_report_text": "                   precision     recall   f1-score    support\n\ndouble_fist_close     0.8602     0.6061     0.7111        132\n             down     0.5491     0.9794     0.7037         97\n       fist_close     0.6104     0.7344     0.6667         64\n             left     0.5614     0.2602     0.3556        123\npinch_thumb_index     0.2927     0.3750     0.3288         32\n             rest     0.8178     0.8676     0.8420        476\n            right     0.6029     0.6212     0.6119         66\n        thumbs_up     0.0000     0.0000     0.0000         33\n               up     0.8049     0.7557     0.7795        131\n     victory_sign     0.6143     0.6418     0.6277         67\n\n         accuracy                           0.7060       1221\n        macro avg     0.5714     0.5841     0.5627       1221\n     weighted avg     0.7043     0.7060     0.6916       1221",
+  "classification_report_dict": {
+    "double_fist_close": {
+      "precision": 0.8602150537634409,
+      "recall": 0.6060606060606061,
+      "f1-score": 0.7111111111111111,
+      "support": 132.0
+    },
+    "down": {
+      "precision": 0.5491329479768786,
+      "recall": 0.979381443298969,
+      "f1-score": 0.7037037037037037,
+      "support": 97.0
+    },
+    "fist_close": {
+      "precision": 0.6103896103896104,
+      "recall": 0.734375,
+      "f1-score": 0.6666666666666666,
+      "support": 64.0
+    },
+    "left": {
+      "precision": 0.5614035087719298,
+      "recall": 0.2601626016260163,
+      "f1-score": 0.35555555555555557,
+      "support": 123.0
+    },
+    "pinch_thumb_index": {
+      "precision": 0.2926829268292683,
+      "recall": 0.375,
+      "f1-score": 0.3287671232876712,
+      "support": 32.0
+    },
+    "rest": {
+      "precision": 0.8178217821782178,
+      "recall": 0.8676470588235294,
+      "f1-score": 0.8419979612640163,
+      "support": 476.0
+    },
+    "right": {
+      "precision": 0.6029411764705882,
+      "recall": 0.6212121212121212,
+      "f1-score": 0.6119402985074627,
+      "support": 66.0
+    },
+    "thumbs_up": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 33.0
+    },
+    "up": {
+      "precision": 0.8048780487804879,
+      "recall": 0.7557251908396947,
+      "f1-score": 0.7795275590551181,
+      "support": 131.0
+    },
+    "victory_sign": {
+      "precision": 0.6142857142857143,
+      "recall": 0.6417910447761194,
+      "f1-score": 0.6277372262773723,
+      "support": 67.0
+    },
+    "accuracy": 0.7059787059787059,
+    "macro avg": {
+      "precision": 0.5713750769446136,
+      "recall": 0.5841355066637056,
+      "f1-score": 0.5627007205428678,
+      "support": 1221.0
+    },
+    "weighted avg": {
+      "precision": 0.7043170815431841,
+      "recall": 0.7059787059787059,
+      "f1-score": 0.6915659848739558,
+      "support": 1221.0
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 1.9019715933270456,
+      "val_acc": 0.7200736648250461
+    },
+    {
+      "epoch": 2,
+      "loss": 1.4578539640804082,
+      "val_acc": 0.7753222836095764
+    },
+    {
+      "epoch": 3,
+      "loss": 1.1696011156128137,
+      "val_acc": 0.7661141804788214
+    },
+    {
+      "epoch": 4,
+      "loss": 0.9813394827916956,
+      "val_acc": 0.7624309392265194
+    },
+    {
+      "epoch": 5,
+      "loss": 0.8289358993680677,
+      "val_acc": 0.8195211786372008
+    },
+    {
+      "epoch": 6,
+      "loss": 0.7308436372901613,
+      "val_acc": 0.850828729281768
+    },
+    {
+      "epoch": 7,
+      "loss": 0.6428219955030965,
+      "val_acc": 0.8139963167587477
+    },
+    {
+      "epoch": 8,
+      "loss": 0.5585323313502796,
+      "val_acc": 0.6427255985267035
+    },
+    {
+      "epoch": 9,
+      "loss": 0.48095755951899133,
+      "val_acc": 0.8305709023941068
+    },
+    {
+      "epoch": 10,
+      "loss": 0.42096620564602055,
+      "val_acc": 0.8784530386740331
+    },
+    {
+      "epoch": 11,
+      "loss": 0.3820686996776455,
+      "val_acc": 0.8931860036832413
+    },
+    {
+      "epoch": 12,
+      "loss": 0.3110856153089637,
+      "val_acc": 0.7697974217311234
+    },
+    {
+      "epoch": 13,
+      "loss": 0.3063455113419811,
+      "val_acc": 0.9244935543278084
+    },
+    {
+      "epoch": 14,
+      "loss": 0.23999322746519705,
+      "val_acc": 0.9079189686924494
+    },
+    {
+      "epoch": 15,
+      "loss": 0.22900670944955825,
+      "val_acc": 0.7679558011049724
+    },
+    {
+      "epoch": 16,
+      "loss": 0.19318569103178218,
+      "val_acc": 0.8839779005524862
+    },
+    {
+      "epoch": 17,
+      "loss": 0.2186148762702942,
+      "val_acc": 0.8931860036832413
+    },
+    {
+      "epoch": 18,
+      "loss": 0.17496517135952058,
+      "val_acc": 0.9097605893186004
+    },
+    {
+      "epoch": 19,
+      "loss": 0.14516667399736938,
+      "val_acc": 0.9318600368324125
+    },
+    {
+      "epoch": 20,
+      "loss": 0.13407866235416419,
+      "val_acc": 0.9281767955801105
+    },
+    {
+      "epoch": 21,
+      "loss": 0.12586450542354632,
+      "val_acc": 0.9189686924493554
+    },
+    {
+      "epoch": 22,
+      "loss": 0.10757676748131341,
+      "val_acc": 0.8858195211786372
+    },
+    {
+      "epoch": 23,
+      "loss": 0.12217512437891326,
+      "val_acc": 0.9079189686924494
+    },
+    {
+      "epoch": 24,
+      "loss": 0.09561632285460583,
+      "val_acc": 0.9521178637200737
+    },
+    {
+      "epoch": 25,
+      "loss": 0.11786238677773507,
+      "val_acc": 0.9226519337016574
+    },
+    {
+      "epoch": 26,
+      "loss": 0.1588803963152863,
+      "val_acc": 0.9300184162062615
+    },
+    {
+      "epoch": 27,
+      "loss": 0.08244437458286448,
+      "val_acc": 0.9723756906077348
+    },
+    {
+      "epoch": 28,
+      "loss": 0.07744522063442356,
+      "val_acc": 0.9650092081031307
+    },
+    {
+      "epoch": 29,
+      "loss": 0.0675699764657775,
+      "val_acc": 0.9594843462246777
+    },
+    {
+      "epoch": 30,
+      "loss": 0.06015756071018011,
+      "val_acc": 0.9613259668508287
+    }
+  ],
+  "model_file": "cnn_1d_model.joblib",
+  "run_dir": "trained_model/cnn_1d/run_20261221_003804",
+  "model_path": "trained_model/cnn_1d/run_20261221_003804/cnn_1d_model.joblib",
+  "rust_export": {
+    "bwmodel": "cnn_1d_model.bwmodel.json",
+    "onnx": null,
+    "native_model": false,
+    "onnx_reason": "OnnxExporterError: Module onnx is not installed!"
+  }
+}

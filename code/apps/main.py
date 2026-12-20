@@ -448,9 +448,16 @@ RF_LABEL_SMOOTH_WINDOW = 5        # Majority-vote window for the displayed label
 RF_INFLIGHT_TIMEOUT_S = 1.0       # Self-heal if a submitted window never reports back.
 # Training defaults tuned for real-time inference: far fewer/shallower trees than before
 # (was 400 trees / unbounded depth) for ~4x faster prediction at negligible accuracy cost.
-RF_DEFAULT_N_ESTIMATORS = 150
-RF_DEFAULT_MAX_DEPTH = 16
-RF_DEFAULT_MIN_SAMPLES_LEAF = 2
+RF_DEFAULT_N_ESTIMATORS = 300
+RF_DEFAULT_MAX_DEPTH = 0          # 0 = no limit
+RF_DEFAULT_MIN_SAMPLES_LEAF = 1
+
+# Model Training window defaults (the setup that scored 98.6% with SVM RBF).
+TRAINING_DEFAULT_WINDOW_MS = 300
+TRAINING_DEFAULT_STRIDE_MS = 50
+TRAINING_DEFAULT_TRIM_MS = 500
+TRAINING_DEFAULT_TEST_SIZE = 0.20
+TRAINING_DEFAULT_SEED = 42
 CAL_REST_MS = 3000               # Rest capture duration
 CAL_FLEX_MS = 3000               # Flex capture duration
 CAL_DURATION_MIN_S = 3           # Per-phase calibration duration lower bound
@@ -3374,7 +3381,7 @@ class ModelTrainingDialog(QDialog):
             item = QListWidgetItem(f"{spec.name}   -   {spec.family}")
             item.setData(Qt.UserRole, spec.key)
             item.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-            item.setCheckState(Qt.Checked if spec.key == ml_models.DEFAULT_MODEL_KEY else Qt.Unchecked)
+            item.setCheckState(Qt.Checked if spec.key in ml_models.DEFAULT_MODEL_KEYS else Qt.Unchecked)
             if not ok:
                 item.setFlags(Qt.ItemIsSelectable)
                 item.setCheckState(Qt.Unchecked)
@@ -3438,20 +3445,20 @@ class ModelTrainingDialog(QDialog):
         self.spin_window_ms = QSpinBox()
         self.spin_window_ms.setRange(20, 4000)
         self.spin_window_ms.setSuffix(" ms")
-        self.spin_window_ms.setValue(int(max(20, self.visualizer.analysis_ms_spin.value())))
+        self.spin_window_ms.setValue(TRAINING_DEFAULT_WINDOW_MS)
         self.spin_window_ms.setToolTip("Length of one analysis window. Longer windows are more accurate but react more slowly.")
         prep.addRow("Window:", self.spin_window_ms)
         self.spin_stride_ms = QSpinBox()
         self.spin_stride_ms.setRange(5, 2000)
         self.spin_stride_ms.setSuffix(" ms")
-        self.spin_stride_ms.setValue(50)
+        self.spin_stride_ms.setValue(TRAINING_DEFAULT_STRIDE_MS)
         self.spin_stride_ms.setToolTip("Step between windows. Smaller = more (overlapping) training windows.")
         prep.addRow("Stride:", self.spin_stride_ms)
         self.spin_trim_ms = QSpinBox()
         self.spin_trim_ms.setRange(0, 1500)
         self.spin_trim_ms.setSingleStep(50)
         self.spin_trim_ms.setSuffix(" ms")
-        self.spin_trim_ms.setValue(250)
+        self.spin_trim_ms.setValue(TRAINING_DEFAULT_TRIM_MS)
         self.spin_trim_ms.setToolTip("Cut this much from the start and end of every segment: the first moments of a "
                                      "gesture are reaction time, not the gesture.")
         prep.addRow("Trim segment edges:", self.spin_trim_ms)
@@ -3459,7 +3466,7 @@ class ModelTrainingDialog(QDialog):
         self.spin_test_size.setRange(0.05, 0.5)
         self.spin_test_size.setDecimals(2)
         self.spin_test_size.setSingleStep(0.05)
-        self.spin_test_size.setValue(0.20)
+        self.spin_test_size.setValue(TRAINING_DEFAULT_TEST_SIZE)
         prep.addRow("Test share:", self.spin_test_size)
         self.combo_split = QComboBox()
         self.combo_split.addItem("Hold out segments (one recording is enough)", "segments")
@@ -3469,7 +3476,7 @@ class ModelTrainingDialog(QDialog):
         prep.addRow("Test data:", self.combo_split)
         self.spin_seed = QSpinBox()
         self.spin_seed.setRange(0, 99999)
-        self.spin_seed.setValue(42)
+        self.spin_seed.setValue(TRAINING_DEFAULT_SEED)
         prep.addRow("Random seed:", self.spin_seed)
         self.check_balanced = QCheckBox("Balance classes (weight rare classes up)")
         self.check_balanced.setChecked(True)
@@ -8382,11 +8389,12 @@ class EMGVisualizer(QMainWindow):
             "dataset_paths": [],
             "output_dir": "trained_model",
             "run_name": "run",
-            "window_ms": int(max(20, self.analysis_ms_spin.value())),
-            "stride_ms": 50,
-            "trim_ms": 250,
-            "random_seed": 42,
-            "test_size": 0.20,
+            "window_ms": TRAINING_DEFAULT_WINDOW_MS,
+            "stride_ms": TRAINING_DEFAULT_STRIDE_MS,
+            "trim_ms": TRAINING_DEFAULT_TRIM_MS,
+            "random_seed": TRAINING_DEFAULT_SEED,
+            "test_size": TRAINING_DEFAULT_TEST_SIZE,
+            "split_mode": "segments",
             "class_weight_balanced": True,
             "auto_load_model": True,
         }

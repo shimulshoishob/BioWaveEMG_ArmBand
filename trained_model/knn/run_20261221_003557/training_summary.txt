@@ -1,0 +1,10 @@
+Model: k-Nearest Neighbours
+Run Folder: trained_model/knn/run_20261221_003557
+Model File: trained_model/knn/run_20261221_003557/knn_model.joblib
+Recordings: 1 file(s) | Split: segments
+Accuracy: 0.6503 | Balanced accuracy: 0.5104 | Macro F1: 0.4820
+Train windows: 4525 | Test windows: 1221
+Training time: 0.0 s | Prediction time: 2.12 ms per window
+Window: 400 ms (200 samples) | Stride: 50 ms (25 samples) | Edge trim: 500 ms
+Input channels: 8
+Classes: double_fist_close, down, fist_close, left, pinch_thumb_index, rest, right, thumbs_up, up, victory_sign

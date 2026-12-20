@@ -1,0 +1,10 @@
+Model: Logistic Regression
+Run Folder: trained_model/logistic_regression/run_20261221_004139
+Model File: trained_model/logistic_regression/run_20261221_004139/logistic_regression_model.joblib
+Recordings: 1 file(s) | Split: segments
+Accuracy: 0.8616 | Balanced accuracy: 0.9029 | Macro F1: 0.8405
+Train windows: 4882 | Test windows: 1221
+Training time: 0.4 s | Prediction time: 0.26 ms per window
+Window: 300 ms (150 samples) | Stride: 50 ms (25 samples) | Edge trim: 500 ms
+Input channels: 8
+Classes: double_fist_close, down, fist_close, left, pinch_thumb_index, rest, right, thumbs_up, up, victory_sign

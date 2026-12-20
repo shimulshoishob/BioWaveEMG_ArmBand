@@ -1,0 +1,10 @@
+Model: 1D CNN (deep learning)
+Run Folder: trained_model/cnn_1d/run_20261221_003804
+Model File: trained_model/cnn_1d/run_20261221_003804/cnn_1d_model.joblib
+Recordings: 1 file(s) | Split: segments
+Accuracy: 0.7060 | Balanced accuracy: 0.5841 | Macro F1: 0.5627
+Train windows: 4525 | Test windows: 1221
+Training time: 108.9 s | Prediction time: 0.66 ms per window
+Window: 400 ms (200 samples) | Stride: 50 ms (25 samples) | Edge trim: 500 ms
+Input channels: 8
+Classes: double_fist_close, down, fist_close, left, pinch_thumb_index, rest, right, thumbs_up, up, victory_sign

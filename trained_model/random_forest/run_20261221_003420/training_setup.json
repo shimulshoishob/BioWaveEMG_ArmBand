@@ -1,0 +1,28 @@
+{
+  "created_at_text": "2026-12-21 00:34:19",
+  "dataset_paths": [
+    "/Users/shimulkumarshoishob/Documents/CAPSTONE/signals_S001_day01_right_20261220T170807Z.csv"
+  ],
+  "output_dir": "trained_model",
+  "run_name": "run",
+  "model": "random_forest",
+  "model_name": "Random Forest",
+  "model_params": {
+    "n_estimators": 150,
+    "max_depth": 16,
+    "min_samples_leaf": 2
+  },
+  "input_kind": "features",
+  "window_ms": 400,
+  "stride_ms": 50,
+  "trim_ms": 500,
+  "window_samples": 200,
+  "stride_samples": 25,
+  "test_size": 0.2,
+  "split_mode": "segments",
+  "random_seed": 42,
+  "class_weight_balanced": true,
+  "auto_load_model": true,
+  "sample_rate_hz": 500,
+  "input_channels": 8
+}

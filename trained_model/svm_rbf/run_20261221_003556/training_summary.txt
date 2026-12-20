@@ -1,0 +1,10 @@
+Model: SVM (RBF kernel)
+Run Folder: trained_model/svm_rbf/run_20261221_003556
+Model File: trained_model/svm_rbf/run_20261221_003556/svm_rbf_model.joblib
+Recordings: 1 file(s) | Split: segments
+Accuracy: 0.7133 | Balanced accuracy: 0.5890 | Macro F1: 0.5746
+Train windows: 4525 | Test windows: 1221
+Training time: 0.7 s | Prediction time: 1.16 ms per window
+Window: 400 ms (200 samples) | Stride: 50 ms (25 samples) | Edge trim: 500 ms
+Input channels: 8
+Classes: double_fist_close, down, fist_close, left, pinch_thumb_index, rest, right, thumbs_up, up, victory_sign
