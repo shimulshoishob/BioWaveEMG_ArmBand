@@ -12,6 +12,7 @@ import json
 import os
 import random
 import secrets
+import shutil
 import socket
 import struct
 import subprocess
@@ -163,6 +164,8 @@ RESULT_DIR = os.path.join(PROJECT_ROOT, "Result")
 DATASET_DIR = RESULT_DIR
 LEGACY_DATASET_DIR = os.path.join(PROJECT_ROOT, "dataset")   # older recordings; also listed by Scan
 TRAINED_MODEL_DIR = os.path.join(PROJECT_ROOT, "trained_model")
+# After every training run the winning model is copied here (old contents replaced).
+BEST_MODEL_DIR = os.path.join(TRAINED_MODEL_DIR, "best_model")
 os.makedirs(DATASET_DIR, exist_ok=True)
 os.makedirs(TRAINED_MODEL_DIR, exist_ok=True)
 APP_ICON_PATH = os.path.join(SCRIPT_DIR, "images", "app_icon.png")
@@ -3546,6 +3549,10 @@ class ModelTrainingDialog(QDialog):
         start = self.visualizer._from_project_relative_path(self.output_dir_edit.text().strip() or "trained_model")
         folder = QFileDialog.getExistingDirectory(self, "Select Folder For Trained Models", start)
         if folder:
+            if not EMGVisualizer._is_inside_trained_model_dir(folder):
+                QMessageBox.information(self, "Save In", "Trained models are always saved inside the "
+                                        "trained_model folder. Pick trained_model or a folder inside it.")
+                folder = TRAINED_MODEL_DIR
             self.output_dir_edit.setText(self.visualizer._to_project_relative_path(folder))
 
     def selected_model_keys(self):
@@ -8413,6 +8420,40 @@ class EMGVisualizer(QMainWindow):
         return run_dir
 
     @staticmethod
+    def _is_inside_trained_model_dir(path):
+        """True when ``path`` is trained_model itself or a folder inside it."""
+        root = os.path.realpath(TRAINED_MODEL_DIR)
+        p = os.path.realpath(os.path.abspath(str(path or "")))
+        return p == root or p.startswith(root + os.sep)
+
+    @staticmethod
+    def _is_inside_best_model_dir(path):
+        root = os.path.realpath(BEST_MODEL_DIR)
+        p = os.path.realpath(os.path.abspath(str(path or "")))
+        return p == root or p.startswith(root + os.sep)
+
+    def _update_best_model_folder(self, best_run):
+        """Replace trained_model/best_model/ with a copy of the winning run's folder plus best_model_info.json."""
+        src = self._from_project_relative_path(best_run.get("run_dir", ""))
+        if not src or not os.path.isdir(src):
+            raise FileNotFoundError(f"run folder not found: {src}")
+        dst = os.path.abspath(BEST_MODEL_DIR)
+        if os.path.isdir(dst):
+            shutil.rmtree(dst)
+        shutil.copytree(src, dst)
+        model_file = os.path.basename(str(best_run.get("model_path", "")))
+        info = {
+            "model": best_run.get("model_key", ""), "model_name": best_run.get("model_name", ""),
+            "model_file": model_file, "copied_from": self._to_project_relative_path(src),
+            "copied_at_text": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "metrics": {k: v for k, v in dict(best_run.get("metrics", {})).items()
+                        if isinstance(v, (int, float, str))},
+        }
+        with open(os.path.join(dst, "best_model_info.json"), "w", encoding="utf-8") as f:
+            json.dump(info, f, indent=2)
+        return dst
+
+    @staticmethod
     def _project_root_dir():
         return PROJECT_ROOT
 
@@ -8472,6 +8513,11 @@ class EMGVisualizer(QMainWindow):
         default_window_ms = DEFAULT_ANALYSIS_MS if callable(status_callback) else self.analysis_ms_spin.value()
 
         output_dir_abs = self._from_project_relative_path(str(cfg.get("output_dir", TRAINED_MODEL_DIR)).strip() or TRAINED_MODEL_DIR)
+        # Trained models are only ever saved inside trained_model/ (never in best_model/, which is managed below).
+        output_redirected = (not self._is_inside_trained_model_dir(output_dir_abs)
+                             or self._is_inside_best_model_dir(output_dir_abs))
+        if output_redirected:
+            output_dir_abs = os.path.abspath(TRAINED_MODEL_DIR)
         run_name = self._sanitize_filename_token(cfg.get("run_name", "run"))
         window_ms = int(max(20, cfg.get("window_ms", default_window_ms)))
         stride_ms = int(max(5, cfg.get("stride_ms", 50)))
@@ -8504,6 +8550,9 @@ class EMGVisualizer(QMainWindow):
         def progress(fraction, text=""):
             if callable(progress_callback):
                 progress_callback(float(min(1.0, max(0.0, fraction))), str(text))
+
+        if output_redirected:
+            say("'Save in' must be inside the trained_model folder; saving to trained_model instead.", "#f57c00")
 
         say("Loading recordings...")
         progress(0.02, "Loading recordings")
@@ -8587,6 +8636,11 @@ class EMGVisualizer(QMainWindow):
             raise ValueError("Training was stopped before any model finished.")
 
         best = max(runs, key=lambda r: (r["metrics"]["accuracy"], r["metrics"].get("macro_f1", 0.0)))
+        try:
+            best_dir = self._update_best_model_folder(best)
+            say(f"Best model ({best['model_name']}) copied to {self._to_project_relative_path(best_dir)}.")
+        except Exception as exc:   # never fail a finished training run because of the copy
+            say(f"Could not update the best_model folder: {type(exc).__name__}: {exc}", "#f57c00")
         if auto_load_model and not defer_auto_load:
             self.load_rf_model(best["model_path"])
             self.set_status(f"Training complete; {best['model_name']} loaded.", "#2e7d32")
