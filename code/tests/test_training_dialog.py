@@ -49,6 +49,10 @@ class TrainingDialogTests(unittest.TestCase):
             write_recording(old, "S03_day01_left_20261104T000000Z", 3)
             app.LEGACY_DATASET_DIR, saved_legacy = old, app.LEGACY_DATASET_DIR
             self.addCleanup(setattr, app, "LEGACY_DATASET_DIR", saved_legacy)
+            models_root = os.path.join(d, "models")                              # stands in for trained_model/
+            for name, value in (("TRAINED_MODEL_DIR", models_root), ("BEST_MODEL_DIR", os.path.join(models_root, "best_model"))):
+                self.addCleanup(setattr, app, name, getattr(app, name))
+                setattr(app, name, value)
             win = app.EMGVisualizer()
             win.record_save_dir = data
             win.open_rf_training_dialog()
@@ -72,7 +76,10 @@ class TrainingDialogTests(unittest.TestCase):
                 QAPP.processEvents(); time.sleep(0.02)
             QAPP.processEvents()
             self.assertFalse(dlg._is_training)
-            self.assertEqual(sorted(os.listdir(os.path.join(d, "models"))), ["lda", "random_forest"])
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "models"))), ["best_model", "lda", "random_forest"])
+            info = json.load(open(os.path.join(d, "models", "best_model", "best_model_info.json")))
+            self.assertIn(info["model"], ("random_forest", "lda"))
+            self.assertTrue(os.path.isfile(os.path.join(d, "models", "best_model", info["model_file"])))
             for folder in ("lda", "random_forest"):
                 run = os.path.join(d, "models", folder, os.listdir(os.path.join(d, "models", folder))[0])
                 self.assertTrue({"training_results.json", "training_setup.json", "confusion_matrix.csv",

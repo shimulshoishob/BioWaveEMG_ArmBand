@@ -12,6 +12,7 @@ import json
 import os
 import random
 import secrets
+import shutil
 import socket
 import struct
 import subprocess
@@ -119,6 +120,32 @@ except Exception:
     pywt = None
     HAS_PYWT = False
 
+def rust_engine_status():
+    """Which parts run on the Rust extension (biowave_core). Returns (label text, details, all_rust)."""
+    try:
+        import rf_features as _rf
+        features = getattr(_rf, "FEATURE_BACKEND", "python")
+    except Exception:
+        features = "python"
+    parts = {
+        "Signal filtering": getattr(_emg_core, "DSP_BACKEND", "python"),
+        "Features": features,
+        "Wireless receive": "rust" if getattr(_emg_core, "NATIVE_INGEST", None) is not None else "python",
+        "USB receive": "rust" if getattr(_emg_core, "NATIVE_USB_INGEST", None) is not None
+                       else "python (Rust is opt-in: BIOWAVE_RUST_USB=1)",
+    }
+    core = (parts["Signal filtering"], parts["Features"])
+    if all(v == "rust" for v in core):
+        text = "Engine: Rust \u2713"
+    elif any(v == "rust" for v in core):
+        text = "Engine: partly Rust"
+    else:
+        text = "Engine: Python"
+    details = "\n".join(f"{k}: {'Rust' if v == 'rust' else v.capitalize()}" for k, v in parts.items())
+    details += "\nLive gesture prediction: Python (scikit-learn)"
+    return text, details, all(v == "rust" for v in core)
+
+
 try:
     from rf_features import extract_window_features as rf_extract_window_features
     from rf_features import build_windows_from_sequence as rf_build_windows_from_sequence
@@ -163,6 +190,8 @@ RESULT_DIR = os.path.join(PROJECT_ROOT, "Result")
 DATASET_DIR = RESULT_DIR
 LEGACY_DATASET_DIR = os.path.join(PROJECT_ROOT, "dataset")   # older recordings; also listed by Scan
 TRAINED_MODEL_DIR = os.path.join(PROJECT_ROOT, "trained_model")
+# After every training run the winning model is copied here (old contents replaced).
+BEST_MODEL_DIR = os.path.join(TRAINED_MODEL_DIR, "best_model")
 os.makedirs(DATASET_DIR, exist_ok=True)
 os.makedirs(TRAINED_MODEL_DIR, exist_ok=True)
 APP_ICON_PATH = os.path.join(SCRIPT_DIR, "images", "app_icon.png")
@@ -448,9 +477,16 @@ RF_LABEL_SMOOTH_WINDOW = 5        # Majority-vote window for the displayed label
 RF_INFLIGHT_TIMEOUT_S = 1.0       # Self-heal if a submitted window never reports back.
 # Training defaults tuned for real-time inference: far fewer/shallower trees than before
 # (was 400 trees / unbounded depth) for ~4x faster prediction at negligible accuracy cost.
-RF_DEFAULT_N_ESTIMATORS = 150
-RF_DEFAULT_MAX_DEPTH = 16
-RF_DEFAULT_MIN_SAMPLES_LEAF = 2
+RF_DEFAULT_N_ESTIMATORS = 300
+RF_DEFAULT_MAX_DEPTH = 0          # 0 = no limit
+RF_DEFAULT_MIN_SAMPLES_LEAF = 1
+
+# Model Training window defaults (the setup that scored 98.6% with SVM RBF).
+TRAINING_DEFAULT_WINDOW_MS = 300
+TRAINING_DEFAULT_STRIDE_MS = 50
+TRAINING_DEFAULT_TRIM_MS = 500
+TRAINING_DEFAULT_TEST_SIZE = 0.20
+TRAINING_DEFAULT_SEED = 42
 CAL_REST_MS = 3000               # Rest capture duration
 CAL_FLEX_MS = 3000               # Flex capture duration
 CAL_DURATION_MIN_S = 3           # Per-phase calibration duration lower bound
@@ -3374,7 +3410,7 @@ class ModelTrainingDialog(QDialog):
             item = QListWidgetItem(f"{spec.name}   -   {spec.family}")
             item.setData(Qt.UserRole, spec.key)
             item.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-            item.setCheckState(Qt.Checked if spec.key == ml_models.DEFAULT_MODEL_KEY else Qt.Unchecked)
+            item.setCheckState(Qt.Checked if spec.key in ml_models.DEFAULT_MODEL_KEYS else Qt.Unchecked)
             if not ok:
                 item.setFlags(Qt.ItemIsSelectable)
                 item.setCheckState(Qt.Unchecked)
@@ -3438,20 +3474,20 @@ class ModelTrainingDialog(QDialog):
         self.spin_window_ms = QSpinBox()
         self.spin_window_ms.setRange(20, 4000)
         self.spin_window_ms.setSuffix(" ms")
-        self.spin_window_ms.setValue(int(max(20, self.visualizer.analysis_ms_spin.value())))
+        self.spin_window_ms.setValue(TRAINING_DEFAULT_WINDOW_MS)
         self.spin_window_ms.setToolTip("Length of one analysis window. Longer windows are more accurate but react more slowly.")
         prep.addRow("Window:", self.spin_window_ms)
         self.spin_stride_ms = QSpinBox()
         self.spin_stride_ms.setRange(5, 2000)
         self.spin_stride_ms.setSuffix(" ms")
-        self.spin_stride_ms.setValue(50)
+        self.spin_stride_ms.setValue(TRAINING_DEFAULT_STRIDE_MS)
         self.spin_stride_ms.setToolTip("Step between windows. Smaller = more (overlapping) training windows.")
         prep.addRow("Stride:", self.spin_stride_ms)
         self.spin_trim_ms = QSpinBox()
         self.spin_trim_ms.setRange(0, 1500)
         self.spin_trim_ms.setSingleStep(50)
         self.spin_trim_ms.setSuffix(" ms")
-        self.spin_trim_ms.setValue(250)
+        self.spin_trim_ms.setValue(TRAINING_DEFAULT_TRIM_MS)
         self.spin_trim_ms.setToolTip("Cut this much from the start and end of every segment: the first moments of a "
                                      "gesture are reaction time, not the gesture.")
         prep.addRow("Trim segment edges:", self.spin_trim_ms)
@@ -3459,7 +3495,7 @@ class ModelTrainingDialog(QDialog):
         self.spin_test_size.setRange(0.05, 0.5)
         self.spin_test_size.setDecimals(2)
         self.spin_test_size.setSingleStep(0.05)
-        self.spin_test_size.setValue(0.20)
+        self.spin_test_size.setValue(TRAINING_DEFAULT_TEST_SIZE)
         prep.addRow("Test share:", self.spin_test_size)
         self.combo_split = QComboBox()
         self.combo_split.addItem("Hold out segments (one recording is enough)", "segments")
@@ -3469,7 +3505,7 @@ class ModelTrainingDialog(QDialog):
         prep.addRow("Test data:", self.combo_split)
         self.spin_seed = QSpinBox()
         self.spin_seed.setRange(0, 99999)
-        self.spin_seed.setValue(42)
+        self.spin_seed.setValue(TRAINING_DEFAULT_SEED)
         prep.addRow("Random seed:", self.spin_seed)
         self.check_balanced = QCheckBox("Balance classes (weight rare classes up)")
         self.check_balanced.setChecked(True)
@@ -3539,6 +3575,10 @@ class ModelTrainingDialog(QDialog):
         start = self.visualizer._from_project_relative_path(self.output_dir_edit.text().strip() or "trained_model")
         folder = QFileDialog.getExistingDirectory(self, "Select Folder For Trained Models", start)
         if folder:
+            if not EMGVisualizer._is_inside_trained_model_dir(folder):
+                QMessageBox.information(self, "Save In", "Trained models are always saved inside the "
+                                        "trained_model folder. Pick trained_model or a folder inside it.")
+                folder = TRAINED_MODEL_DIR
             self.output_dir_edit.setText(self.visualizer._to_project_relative_path(folder))
 
     def selected_model_keys(self):
@@ -6163,6 +6203,11 @@ class EMGVisualizer(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
         self.statusBar().addWidget(self.lbl_status, 1)
         self.statusBar().addPermanentWidget(self.lbl_rf)
+        engine_text, engine_details, engine_rust = rust_engine_status()
+        self.lbl_engine = StableLabel(engine_text)
+        self.lbl_engine.setToolTip(engine_details)
+        self.lbl_engine.setStyleSheet(themed_label_style("success" if engine_rust else "muted"))
+        self.statusBar().addPermanentWidget(self.lbl_engine)
         self.main_layout.addSpacing(0)
 
         # --- GRAPH + SIDE STATUS AREA ---
@@ -8382,11 +8427,12 @@ class EMGVisualizer(QMainWindow):
             "dataset_paths": [],
             "output_dir": "trained_model",
             "run_name": "run",
-            "window_ms": int(max(20, self.analysis_ms_spin.value())),
-            "stride_ms": 50,
-            "trim_ms": 250,
-            "random_seed": 42,
-            "test_size": 0.20,
+            "window_ms": TRAINING_DEFAULT_WINDOW_MS,
+            "stride_ms": TRAINING_DEFAULT_STRIDE_MS,
+            "trim_ms": TRAINING_DEFAULT_TRIM_MS,
+            "random_seed": TRAINING_DEFAULT_SEED,
+            "test_size": TRAINING_DEFAULT_TEST_SIZE,
+            "split_mode": "segments",
             "class_weight_balanced": True,
             "auto_load_model": True,
         }
@@ -8403,6 +8449,40 @@ class EMGVisualizer(QMainWindow):
             run_dir = os.path.join(output_root, f"{base_folder}_{suffix:02d}")
             suffix += 1
         return run_dir
+
+    @staticmethod
+    def _is_inside_trained_model_dir(path):
+        """True when ``path`` is trained_model itself or a folder inside it."""
+        root = os.path.realpath(TRAINED_MODEL_DIR)
+        p = os.path.realpath(os.path.abspath(str(path or "")))
+        return p == root or p.startswith(root + os.sep)
+
+    @staticmethod
+    def _is_inside_best_model_dir(path):
+        root = os.path.realpath(BEST_MODEL_DIR)
+        p = os.path.realpath(os.path.abspath(str(path or "")))
+        return p == root or p.startswith(root + os.sep)
+
+    def _update_best_model_folder(self, best_run):
+        """Replace trained_model/best_model/ with a copy of the winning run's folder plus best_model_info.json."""
+        src = self._from_project_relative_path(best_run.get("run_dir", ""))
+        if not src or not os.path.isdir(src):
+            raise FileNotFoundError(f"run folder not found: {src}")
+        dst = os.path.abspath(BEST_MODEL_DIR)
+        if os.path.isdir(dst):
+            shutil.rmtree(dst)
+        shutil.copytree(src, dst)
+        model_file = os.path.basename(str(best_run.get("model_path", "")))
+        info = {
+            "model": best_run.get("model_key", ""), "model_name": best_run.get("model_name", ""),
+            "model_file": model_file, "copied_from": self._to_project_relative_path(src),
+            "copied_at_text": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "metrics": {k: v for k, v in dict(best_run.get("metrics", {})).items()
+                        if isinstance(v, (int, float, str))},
+        }
+        with open(os.path.join(dst, "best_model_info.json"), "w", encoding="utf-8") as f:
+            json.dump(info, f, indent=2)
+        return dst
 
     @staticmethod
     def _project_root_dir():
@@ -8464,6 +8544,11 @@ class EMGVisualizer(QMainWindow):
         default_window_ms = DEFAULT_ANALYSIS_MS if callable(status_callback) else self.analysis_ms_spin.value()
 
         output_dir_abs = self._from_project_relative_path(str(cfg.get("output_dir", TRAINED_MODEL_DIR)).strip() or TRAINED_MODEL_DIR)
+        # Trained models are only ever saved inside trained_model/ (never in best_model/, which is managed below).
+        output_redirected = (not self._is_inside_trained_model_dir(output_dir_abs)
+                             or self._is_inside_best_model_dir(output_dir_abs))
+        if output_redirected:
+            output_dir_abs = os.path.abspath(TRAINED_MODEL_DIR)
         run_name = self._sanitize_filename_token(cfg.get("run_name", "run"))
         window_ms = int(max(20, cfg.get("window_ms", default_window_ms)))
         stride_ms = int(max(5, cfg.get("stride_ms", 50)))
@@ -8496,6 +8581,9 @@ class EMGVisualizer(QMainWindow):
         def progress(fraction, text=""):
             if callable(progress_callback):
                 progress_callback(float(min(1.0, max(0.0, fraction))), str(text))
+
+        if output_redirected:
+            say("'Save in' must be inside the trained_model folder; saving to trained_model instead.", "#f57c00")
 
         say("Loading recordings...")
         progress(0.02, "Loading recordings")
@@ -8579,6 +8667,11 @@ class EMGVisualizer(QMainWindow):
             raise ValueError("Training was stopped before any model finished.")
 
         best = max(runs, key=lambda r: (r["metrics"]["accuracy"], r["metrics"].get("macro_f1", 0.0)))
+        try:
+            best_dir = self._update_best_model_folder(best)
+            say(f"Best model ({best['model_name']}) copied to {self._to_project_relative_path(best_dir)}.")
+        except Exception as exc:   # never fail a finished training run because of the copy
+            say(f"Could not update the best_model folder: {type(exc).__name__}: {exc}", "#f57c00")
         if auto_load_model and not defer_auto_load:
             self.load_rf_model(best["model_path"])
             self.set_status(f"Training complete; {best['model_name']} loaded.", "#2e7d32")
@@ -10165,6 +10258,9 @@ if __name__ == "__main__":
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BioWave.EMG.App")
         except Exception:
             pass
+
+    _engine_text, _engine_details, _ = rust_engine_status()
+    print(f"[BioWave] {_engine_text}  ({_engine_details.replace(chr(10), ' | ')})", flush=True)
 
     configure_high_dpi()
     app = QApplication(sys.argv)

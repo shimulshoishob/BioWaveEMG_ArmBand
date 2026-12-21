@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/models-10%20kinds-8a2be2" alt="10"/>
 </p>
 
-> *Train Model* in `main.py` saves each model it trains here: one folder per model kind, one sub-folder per run.
+> *Train Model* in `main.py` saves each model it trains here (and only here): one folder per model kind, one sub-folder per run. After each training run the winner is also copied to `best_model/`.
 
 ---
 
@@ -17,6 +17,9 @@
 
 ```text
 trained_model/
+├── best_model/                               ← copy of the best model from the latest training run
+│   ├── <kind>_model.joblib (+ .bwmodel.json, reports …)
+│   └── best_model_info.json                  ← which model won, its accuracy, where it was copied from
 ├── random_forest/
 │   └── run_20261216_233704/
 │       ├── random_forest_model.joblib        ← model + metadata (Python)
