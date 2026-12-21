@@ -5,7 +5,19 @@ pyserial
 joblib
 scikit-learn
 PyWavelets
+# needed by the Lab Suite app (code/apps/biowave_lab_suite.py)
+pandas
+matplotlib
 # optional: needed only for the 1D CNN model
 torch
 # optional: only used by the separate mouse_controller.py
 pyautogui
+# optional: .onnx copies of trained models, and opening .onnx files in the mouse app
+skl2onnx
+onnx
+onnxruntime
+# optional: running the tests (just test)
+pytest
+# optional: building the Rust extension biowave_core (just dev / scripts/build_*.sh)
+maturin>=1.9,<2
+# biowave_core itself is not on PyPI: `just dev` builds it and installs it into code/.venv

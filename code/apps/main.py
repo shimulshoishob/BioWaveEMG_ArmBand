@@ -120,6 +120,32 @@ except Exception:
     pywt = None
     HAS_PYWT = False
 
+def rust_engine_status():
+    """Which parts run on the Rust extension (biowave_core). Returns (label text, details, all_rust)."""
+    try:
+        import rf_features as _rf
+        features = getattr(_rf, "FEATURE_BACKEND", "python")
+    except Exception:
+        features = "python"
+    parts = {
+        "Signal filtering": getattr(_emg_core, "DSP_BACKEND", "python"),
+        "Features": features,
+        "Wireless receive": "rust" if getattr(_emg_core, "NATIVE_INGEST", None) is not None else "python",
+        "USB receive": "rust" if getattr(_emg_core, "NATIVE_USB_INGEST", None) is not None
+                       else "python (Rust is opt-in: BIOWAVE_RUST_USB=1)",
+    }
+    core = (parts["Signal filtering"], parts["Features"])
+    if all(v == "rust" for v in core):
+        text = "Engine: Rust \u2713"
+    elif any(v == "rust" for v in core):
+        text = "Engine: partly Rust"
+    else:
+        text = "Engine: Python"
+    details = "\n".join(f"{k}: {'Rust' if v == 'rust' else v.capitalize()}" for k, v in parts.items())
+    details += "\nLive gesture prediction: Python (scikit-learn)"
+    return text, details, all(v == "rust" for v in core)
+
+
 try:
     from rf_features import extract_window_features as rf_extract_window_features
     from rf_features import build_windows_from_sequence as rf_build_windows_from_sequence
@@ -6177,6 +6203,11 @@ class EMGVisualizer(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
         self.statusBar().addWidget(self.lbl_status, 1)
         self.statusBar().addPermanentWidget(self.lbl_rf)
+        engine_text, engine_details, engine_rust = rust_engine_status()
+        self.lbl_engine = StableLabel(engine_text)
+        self.lbl_engine.setToolTip(engine_details)
+        self.lbl_engine.setStyleSheet(themed_label_style("success" if engine_rust else "muted"))
+        self.statusBar().addPermanentWidget(self.lbl_engine)
         self.main_layout.addSpacing(0)
 
         # --- GRAPH + SIDE STATUS AREA ---
@@ -10227,6 +10258,9 @@ if __name__ == "__main__":
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BioWave.EMG.App")
         except Exception:
             pass
+
+    _engine_text, _engine_details, _ = rust_engine_status()
+    print(f"[BioWave] {_engine_text}  ({_engine_details.replace(chr(10), ' | ')})", flush=True)
 
     configure_high_dpi()
     app = QApplication(sys.argv)
